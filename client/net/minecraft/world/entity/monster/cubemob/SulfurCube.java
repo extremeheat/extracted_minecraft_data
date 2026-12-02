@@ -360,7 +360,7 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
             boolean active = this.activeLocationDependentEffects.contains(effect.effect());
             LootContext context = this.getContext(level, active);
             if (effect.matches(context)) {
-               ((EnchantmentLocationBasedEffect)effect.effect()).onChangedBlock(level, 1, itemInUse, this, this.position(), false);
+               ((EnchantmentLocationBasedEffect)effect.effect()).onChangedBlock(level, 1, itemInUse, this, this.position(), !active);
                if (!active) {
                   this.activeLocationDependentEffects.add(effect.effect());
                }

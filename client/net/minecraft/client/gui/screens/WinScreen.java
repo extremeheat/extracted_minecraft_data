@@ -243,7 +243,7 @@ public class WinScreen extends Screen {
    private void addPoemLines(final String line) {
       Component component = Component.literal(line);
       this.lines.addAll(this.minecraft.font.split(component, 256));
-      this.narratorComponents.add(component);
+      this.narratorComponents.add(Component.literal(ChatFormatting.stripFormatting(line)));
    }
 
    private void addCreditsLine(final Component line, final boolean centered, final boolean narrated) {

@@ -94,10 +94,10 @@ public class ChatListener {
    public void handlePlayerChatMessage(final PlayerChatMessage message, final GameProfile sender, final ChatType.Bound boundChatType) {
       boolean onlyShowSecure = (Boolean)this.minecraft.options.onlyShowSecureChat().get();
       PlayerChatMessage displayedMessage = onlyShowSecure ? message.removeUnsignedContent() : message;
-      Component decoratedMessage = boundChatType.decorate(displayedMessage.decoratedContent());
+      Component displayedContent = displayedMessage.decoratedContent();
       Instant received = Instant.now();
       this.handleMessage(message.signature(), () -> {
-         boolean wasShown = this.showMessageToPlayer(boundChatType, message, decoratedMessage, sender, onlyShowSecure, received);
+         boolean wasShown = this.showMessageToPlayer(boundChatType, message, displayedContent, sender, onlyShowSecure, received);
          ClientPacketListener connection = this.minecraft.getConnection();
          if (connection != null && message.signature() != null) {
             connection.markMessageAsProcessed(message.signature(), wasShown);
@@ -150,7 +150,8 @@ public class ChatListener {
       });
    }
 
-   private boolean showMessageToPlayer(final ChatType.Bound boundChatType, final PlayerChatMessage message, final Component decoratedMessage, final GameProfile sender, final boolean onlyShowSecure, final Instant received) {
+   private boolean showMessageToPlayer(final ChatType.Bound boundChatType, final PlayerChatMessage message, final Component displayedContent, final GameProfile sender, final boolean onlyShowSecure, final Instant received) {
+      Component decoratedMessage = boundChatType.decorate(displayedContent);
       ChatTrustLevel trustLevel = this.evaluateTrustLevel(message, decoratedMessage, received);
       if (onlyShowSecure && trustLevel.isNotSecure()) {
          return false;
@@ -165,7 +166,7 @@ public class ChatListener {
                FilterMask filterMask = message.filterMask();
                if (filterMask.isEmpty()) {
                   this.minecraft.gui.hud.getChat().addPlayerMessage(decoratedMessage, signature, tag);
-                  this.narrateChatMessage(boundChatType, message.decoratedContent());
+                  this.narrateChatMessage(boundChatType, displayedContent);
                } else {
                   Component filteredContent = filterMask.applyWithFormatting(message.signedContent());
                   if (filteredContent != null) {

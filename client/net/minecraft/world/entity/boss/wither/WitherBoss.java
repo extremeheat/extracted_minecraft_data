@@ -48,6 +48,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
 import net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.IceBall;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -411,7 +412,7 @@ public class WitherBoss extends Monster implements RangedAttackMob {
          } else {
             if (this.isPowered()) {
                Entity directEntity = source.getDirectEntity();
-               if (directEntity instanceof AbstractArrow || directEntity instanceof WindCharge) {
+               if (directEntity instanceof AbstractArrow || directEntity instanceof WindCharge || directEntity instanceof IceBall) {
                   return false;
                }
             }

@@ -74,6 +74,10 @@ public class Blocks {
 
       return false;
    };
+   private static final BlockBehaviour.StateArgumentPredicate<AABB> NEAR_PLANE_INTERSECTS_BOUNDS = (state, level, blockPos, nearPlaneBox) -> {
+      AABB bounds = state.getShape(level, blockPos).bounds();
+      return bounds.move(blockPos).intersects(nearPlaneBox);
+   };
    public static final Block AIR;
    public static final Block STONE;
    public static final Block GRANITE;
@@ -1092,15 +1096,15 @@ public class Blocks {
    }
 
    private static Block registerSlab(final BlockItemId id, final Block base) {
-      return register(id, SlabBlock::new, BlockBehaviour.Properties.ofLegacyCopy(base).isViewBlocking(NEAR_PLANE_INTERSECTS_OUTLINE));
+      return register(id, SlabBlock::new, BlockBehaviour.Properties.ofLegacyCopy(base).isViewBlocking(NEAR_PLANE_INTERSECTS_BOUNDS));
    }
 
    private static Block registerSlab(final BlockItemId id, final Block base, final float destroyTime) {
-      return register(id, SlabBlock::new, BlockBehaviour.Properties.ofLegacyCopy(base).isViewBlocking(NEAR_PLANE_INTERSECTS_OUTLINE).destroyTime(destroyTime));
+      return register(id, SlabBlock::new, BlockBehaviour.Properties.ofLegacyCopy(base).isViewBlocking(NEAR_PLANE_INTERSECTS_BOUNDS).destroyTime(destroyTime));
    }
 
    private static Block registerSlab(final BlockItemId id, final Block base, final float destroyTime, final float explosionResistance) {
-      return register(id, SlabBlock::new, BlockBehaviour.Properties.ofLegacyCopy(base).isViewBlocking(NEAR_PLANE_INTERSECTS_OUTLINE).strength(destroyTime, explosionResistance));
+      return register(id, SlabBlock::new, BlockBehaviour.Properties.ofLegacyCopy(base).isViewBlocking(NEAR_PLANE_INTERSECTS_BOUNDS).strength(destroyTime, explosionResistance));
    }
 
    private static Block registerWall(final BlockItemId id, final Block base) {
@@ -1399,7 +1403,7 @@ public class Blocks {
       REDSTONE_TORCH = register(BlockItemIds.REDSTONE_TORCH, RedstoneTorchBlock::new, BlockBehaviour.Properties.of().noCollision().instabreak().lightLevel(litBlockEmission(7)).sound(BlockSoundSets.WOOD).pushReaction(PushReaction.POPPED));
       REDSTONE_WALL_TORCH = register(BlockIds.REDSTONE_WALL_TORCH, RedstoneWallTorchBlock::new, wallVariant(REDSTONE_TORCH, true));
       STONE_BUTTON = register(BlockItemIds.STONE_BUTTON, (p) -> new ButtonBlock(BlockSetType.STONE, 20, p), buttonProperties());
-      SNOW = register(BlockItemIds.SNOW, SnowLayerBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).replaceable().forceSolidOff().randomTicks().strength(0.1F).requiresCorrectToolForDrops().sound(BlockSoundSets.SNOW).isViewBlocking((state, level, pos, aabb) -> (Integer)state.getValue(SnowLayerBlock.LAYERS) >= 8).pushReaction(PushReaction.POPPED));
+      SNOW = register(BlockItemIds.SNOW, SnowLayerBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).replaceable().forceSolidOff().randomTicks().strength(0.1F).requiresCorrectToolForDrops().sound(BlockSoundSets.SNOW).isViewBlocking(NEAR_PLANE_INTERSECTS_BOUNDS).pushReaction(PushReaction.POPPED));
       ICE = register(BlockItemIds.ICE, IceBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.ICE).friction(0.98F).randomTicks().strength(0.5F).sound(BlockSoundSets.ICE).noOcclusion().isValidSpawn((state, blockGetter, blockPos, entityType) -> entityType == EntityTypes.POLAR_BEAR).isRedstoneConductor(Blocks::never));
       SNOW_BLOCK = register(BlockItemIds.SNOW_BLOCK, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).requiresCorrectToolForDrops().strength(0.2F).sound(BlockSoundSets.SNOW));
       SNOW_BRICKS = register(BlockItemIds.SNOW_BRICKS, BlockBehaviour.Properties.of().mapColor(MapColor.SNOW).friction(0.6F).requiresCorrectToolForDrops().strength(0.6F).sound(BlockSoundSets.SNOW));
@@ -1484,14 +1488,14 @@ public class Blocks {
       NETHER_BRICK_FENCE = register(BlockItemIds.NETHER_BRICK_FENCE, FenceBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.NETHER).instrument(NoteBlockInstrument.BASEDRUM).requiresCorrectToolForDrops().strength(2.0F, 6.0F).sound(BlockSoundSets.NETHER_BRICKS));
       NETHER_BRICK_STAIRS = registerLegacyStair(BlockItemIds.NETHER_BRICK_STAIRS, NETHER_BRICKS);
       NETHER_WART = register(BlockItemIds.NETHER_WART, NetherWartBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).noCollision().randomTicks().sound(BlockSoundSets.NETHER_WART).pushReaction(PushReaction.POPPED));
-      ENCHANTING_TABLE = register(BlockItemIds.ENCHANTING_TABLE, EnchantingTableBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).instrument(NoteBlockInstrument.BASEDRUM).requiresCorrectToolForDrops().lightLevel((state) -> 7).strength(5.0F, 1200.0F));
+      ENCHANTING_TABLE = register(BlockItemIds.ENCHANTING_TABLE, EnchantingTableBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_RED).instrument(NoteBlockInstrument.BASEDRUM).requiresCorrectToolForDrops().lightLevel((state) -> 7).strength(5.0F, 1200.0F).isViewBlocking(NEAR_PLANE_INTERSECTS_BOUNDS));
       BREWING_STAND = register(BlockItemIds.BREWING_STAND, BrewingStandBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).strength(0.5F).lightLevel((state) -> 1).noOcclusion());
       CAULDRON = register(BlockItemIds.CAULDRON, CauldronBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.STONE).requiresCorrectToolForDrops().strength(2.0F).noOcclusion());
       WATER_CAULDRON = register((ResourceKey)BlockIds.WATER_CAULDRON, (p) -> new LayeredCauldronBlock(Biome.Precipitation.RAIN, CauldronInteractions.WATER, p), BlockBehaviour.Properties.ofLegacyCopy(CAULDRON));
       LAVA_CAULDRON = register(BlockIds.LAVA_CAULDRON, LavaCauldronBlock::new, BlockBehaviour.Properties.ofLegacyCopy(CAULDRON).lightLevel((state) -> 15));
       POWDER_SNOW_CAULDRON = register((ResourceKey)BlockIds.POWDER_SNOW_CAULDRON, (p) -> new LayeredCauldronBlock(Biome.Precipitation.SNOW, CauldronInteractions.POWDER_SNOW, p), BlockBehaviour.Properties.ofLegacyCopy(CAULDRON));
       END_PORTAL = register(BlockIds.END_PORTAL, EndPortalBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).noCollision().lightLevel((state) -> 15).strength(-1.0F, 3600000.0F).noLootTable().pushReaction(PushReaction.IMMOVEABLE));
-      END_PORTAL_FRAME = register(BlockItemIds.END_PORTAL_FRAME, EndPortalFrameBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GREEN).instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.GLASS).lightLevel((state) -> 1).strength(-1.0F, 3600000.0F).noLootTable());
+      END_PORTAL_FRAME = register(BlockItemIds.END_PORTAL_FRAME, EndPortalFrameBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GREEN).instrument(NoteBlockInstrument.BASEDRUM).sound(BlockSoundSets.GLASS).lightLevel((state) -> 1).strength(-1.0F, 3600000.0F).noLootTable().isViewBlocking(NEAR_PLANE_INTERSECTS_BOUNDS));
       END_STONE = register(BlockItemIds.END_STONE, BlockBehaviour.Properties.of().mapColor(MapColor.SAND).instrument(NoteBlockInstrument.BASEDRUM).requiresCorrectToolForDrops().strength(3.0F, 9.0F));
       DRAGON_EGG = register(BlockItemIds.DRAGON_EGG, DragonEggBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(3.0F, 9.0F).lightLevel((state) -> 1).noOcclusion().pushReaction(PushReaction.POPPED));
       REDSTONE_LAMP = register(BlockItemIds.REDSTONE_LAMP, RedstoneLampBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.TERRACOTTA_ORANGE).lightLevel(litBlockEmission(15)).strength(0.3F).sound(BlockSoundSets.GLASS).isValidSpawn(Blocks::always));
@@ -1827,7 +1831,7 @@ public class Blocks {
       GRINDSTONE = register(BlockItemIds.GRINDSTONE, GrindstoneBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).requiresCorrectToolForDrops().strength(2.0F, 6.0F).sound(BlockSoundSets.STONE).pushReaction(PushReaction.IMMOVEABLE));
       LECTERN = register(BlockItemIds.LECTERN, LecternBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).instrument(NoteBlockInstrument.BASS).strength(2.5F).sound(BlockSoundSets.WOOD).ignitedByLava());
       SMITHING_TABLE = register(BlockItemIds.SMITHING_TABLE, SmithingTableBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.WOOD).instrument(NoteBlockInstrument.BASS).strength(2.5F).sound(BlockSoundSets.WOOD).ignitedByLava());
-      STONECUTTER = register(BlockItemIds.STONECUTTER, StonecutterBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.STONE).instrument(NoteBlockInstrument.BASEDRUM).requiresCorrectToolForDrops().strength(3.5F));
+      STONECUTTER = register(BlockItemIds.STONECUTTER, StonecutterBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.STONE).instrument(NoteBlockInstrument.BASEDRUM).requiresCorrectToolForDrops().strength(3.5F).isViewBlocking(NEAR_PLANE_INTERSECTS_BOUNDS));
       BELL = register(BlockItemIds.BELL, BellBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).forceSolidOn().strength(5.0F).sound(BlockSoundSets.ANVIL).pushReaction(PushReaction.POPPED));
       LANTERN = register(BlockItemIds.LANTERN, LanternBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).forceSolidOn().strength(3.5F).sound(BlockSoundSets.LANTERN).lightLevel((state) -> 15).noOcclusion().pushReaction(PushReaction.POPPED));
       SOUL_LANTERN = register(BlockItemIds.SOUL_LANTERN, LanternBlock::new, BlockBehaviour.Properties.of().mapColor(MapColor.METAL).forceSolidOn().strength(3.5F).sound(BlockSoundSets.LANTERN).lightLevel((state) -> 10).noOcclusion().pushReaction(PushReaction.POPPED));
@@ -2019,7 +2023,7 @@ public class Blocks {
       CUT_COPPER = WeatheringCopperCollection.registerBlocks(BlockItemIds.CUT_COPPER, Blocks::register, (var0, p) -> new Block(p), WeatheringCopperFullBlock::new, (state) -> BlockBehaviour.Properties.ofFullCopy(COPPER_BLOCK.weathering().pick(state)));
       CHISELED_COPPER = WeatheringCopperCollection.registerBlocks(BlockItemIds.CHISELED_COPPER, Blocks::register, (var0, p) -> new Block(p), WeatheringCopperFullBlock::new, (state) -> BlockBehaviour.Properties.ofFullCopy(COPPER_BLOCK.weathering().pick(state)));
       CUT_COPPER_STAIRS = WeatheringCopperCollection.registerBlocks(BlockItemIds.CUT_COPPER_STAIRS, Blocks::register, (state, p) -> new StairBlock(((Block)CUT_COPPER.waxed().pick(state)).defaultBlockState(), p), (state, p) -> new WeatheringCopperStairBlock(state, ((Block)CUT_COPPER.weathering().pick(state)).defaultBlockState(), p), (state) -> BlockBehaviour.Properties.ofFullCopy(CUT_COPPER.weathering().pick(state)).isViewBlocking(NEAR_PLANE_INTERSECTS_OUTLINE));
-      CUT_COPPER_SLAB = WeatheringCopperCollection.registerBlocks(BlockItemIds.CUT_COPPER_SLAB, Blocks::register, (var0, p) -> new SlabBlock(p), WeatheringCopperSlabBlock::new, (state) -> BlockBehaviour.Properties.ofFullCopy(CUT_COPPER.weathering().pick(state)).isViewBlocking(NEAR_PLANE_INTERSECTS_OUTLINE));
+      CUT_COPPER_SLAB = WeatheringCopperCollection.registerBlocks(BlockItemIds.CUT_COPPER_SLAB, Blocks::register, (var0, p) -> new SlabBlock(p), WeatheringCopperSlabBlock::new, (state) -> BlockBehaviour.Properties.ofFullCopy(CUT_COPPER.weathering().pick(state)).isViewBlocking(NEAR_PLANE_INTERSECTS_BOUNDS));
       COPPER_DOOR = WeatheringCopperCollection.registerBlocks(BlockItemIds.COPPER_DOOR, Blocks::register, (var0, p) -> new DoorBlock(BlockSetType.COPPER, p), (state, p) -> new WeatheringCopperDoorBlock(BlockSetType.COPPER, state, p), (state) -> BlockBehaviour.Properties.of().mapColor((Function)((var1) -> ((Block)COPPER_BLOCK.weathering().pick(state)).defaultMapColor())).strength(3.0F, 6.0F).noOcclusion().pushReaction(PushReaction.POPPED));
       COPPER_TRAPDOOR = WeatheringCopperCollection.registerBlocks(BlockItemIds.COPPER_TRAPDOOR, Blocks::register, (var0, p) -> new TrapDoorBlock(BlockSetType.COPPER, p), (state, p) -> new WeatheringCopperTrapDoorBlock(BlockSetType.COPPER, state, p), (state) -> BlockBehaviour.Properties.of().mapColor((Function)((var1) -> ((Block)COPPER_BLOCK.weathering().pick(state)).defaultMapColor())).strength(3.0F, 6.0F).requiresCorrectToolForDrops().noOcclusion().isValidSpawn(Blocks::never));
       COPPER_GRATE = WeatheringCopperCollection.registerBlocks(BlockItemIds.COPPER_GRATE, Blocks::register, (var0, p) -> new WaterloggedTransparentBlock(p), WeatheringCopperGrateBlock::new, (state) -> BlockBehaviour.Properties.of().strength(3.0F, 6.0F).sound(BlockSoundSets.COPPER_GRATE).mapColor((Function)((var1) -> ((Block)COPPER_BLOCK.weathering().pick(state)).defaultMapColor())).noOcclusion().requiresCorrectToolForDrops().isValidSpawn(Blocks::never).isRedstoneConductor(Blocks::never).isSuffocating(Blocks::never));

@@ -12,11 +12,13 @@ import net.minecraft.client.gui.layouts.Layout;
 import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.narration.GroupNarration;
 import net.minecraft.client.gui.navigation.ScreenAxis;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.tooltip.BelowOrAboveWidgetTooltipPositioner;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
@@ -225,21 +227,21 @@ public class MerchantScreen extends AbstractContainerScreen<MerchantMenu> {
       }
 
       protected MutableComponent createNarrationMessage() {
-         Component costA = countAndItem(this.offer.getCostA());
-         Component result = countAndItem(this.offer.getResult());
+         Component costA = this.countAndItem(this.offer.getCostA());
+         Component result = this.countAndItem(this.offer.getResult());
          MutableComponent tradeOffer;
          if (this.offer.getCostB().isEmpty()) {
             tradeOffer = Component.translatable("narration.trade_offer.one_cost", costA, result);
          } else {
-            Component costB = countAndItem(this.offer.getCostB());
+            Component costB = this.countAndItem(this.offer.getCostB());
             tradeOffer = Component.translatable("narration.trade_offer.two_costs", costA, costB, result);
          }
 
          return this.offer.isOutOfStock() ? Component.translatable("narration.trade_offer.out_of_stock", tradeOffer) : tradeOffer;
       }
 
-      private static Component countAndItem(final ItemStack itemStack) {
-         return Component.translatable("narration.count_and_item", itemStack.count(), itemStack.getHoverName());
+      private Component countAndItem(final ItemStack itemStack) {
+         return Component.translatable("narration.count_and_item", itemStack.count(), ComponentUtils.formatList(Screen.getTooltipFromItem(MerchantScreen.this.minecraft, itemStack), CommonComponents.SPACE));
       }
 
       protected void extractContents(final GuiGraphicsExtractor graphics) {

@@ -1,6 +1,8 @@
 package net.minecraft.world.level.block.entity;
 
+import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
+import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.FrontAndTop;
 import net.minecraft.core.Holder;
@@ -22,8 +24,10 @@ import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import org.slf4j.Logger;
 
 public class JigsawBlockEntity extends BlockEntity {
+   private static final Logger LOGGER = LogUtils.getLogger();
    public static final Codec<ResourceKey<StructureTemplatePool>> POOL_CODEC;
    public static final Identifier EMPTY_ID;
    private static final int DEFAULT_PLACEMENT_PRIORITY = 0;
@@ -144,8 +148,13 @@ public class JigsawBlockEntity extends BlockEntity {
    public void generate(final ServerLevel level, final int levels, final boolean keepJigsaws) {
       BlockPos position = this.getBlockPos().relative(((FrontAndTop)this.getBlockState().getValue(JigsawBlock.ORIENTATION)).front());
       Registry<StructureTemplatePool> poolRegistry = level.registryAccess().lookupOrThrow(Registries.TEMPLATE_POOL);
-      Holder<StructureTemplatePool> pool = poolRegistry.getOrThrow(this.pool);
-      JigsawPlacement.generateJigsaw(level, pool, this.target, levels, position, keepJigsaws);
+      Optional<Holder.Reference<StructureTemplatePool>> pool = poolRegistry.get(this.pool);
+      if (pool.isPresent()) {
+         JigsawPlacement.generateJigsaw(level, (Holder)pool.get(), this.target, levels, position, keepJigsaws);
+      } else {
+         LOGGER.error("Unable to generate jigsaw with missing target pool {}", this.pool.identifier());
+      }
+
    }
 
    static {

@@ -809,12 +809,7 @@ public abstract class Player extends Avatar implements ContainerUser {
                   itemStack.setCount(itemStackClone.getCount());
                }
 
-               if (interact instanceof InteractionResult.Success) {
-                  InteractionResult.Success success = (InteractionResult.Success)interact;
-                  return itemStack.transformAfterSuccessfulInteraction(success, this, itemStackClone);
-               } else {
-                  return interact;
-               }
+               return interact;
             } else {
                if (!itemStack.isEmpty() && entity instanceof LivingEntity) {
                   LivingEntity livingEntity = (LivingEntity)entity;
