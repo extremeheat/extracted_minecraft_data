@@ -123,7 +123,9 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
 
    public void onPacketError(final Packet<?> packet, final Exception cause) {
       LOGGER.error("Failed to handle packet {}, disconnecting", packet, cause);
-      throw PacketUtils.makeReportedException(cause, packet, this);
+      Optional<Path> report = this.storeDisconnectionReport(packet, cause);
+      Optional<URI> bugReportLink = this.serverLinks.findKnownType(ServerLinks.KnownLinkType.BUG_REPORT).map(ServerLinks.Entry::link);
+      this.connection.disconnect(new DisconnectionDetails(Connection.PACKET_HANDLER_ERROR_DISCONNECT_REASON, report, bugReportLink));
    }
 
    public DisconnectionDetails createDisconnectionInfo(final Component reason, final Throwable cause) {

@@ -28,7 +28,7 @@ public record ShootProjectileDispenseBehavior(Vec3 offset, double scale, float u
    public static final ShootProjectileDispenseBehavior DEFAULT = builder().build();
    public static final float DEFAULT_UNCERTAINTY = 6.0F;
    public static final float DEFAULT_POWER = 1.1F;
-   public static final MapCodec<ShootProjectileDispenseBehavior> MAP_CODEC = RecordCodecBuilder.mapCodec((i) -> i.group(Vec3.CODEC.fieldOf("offset").forGetter(ShootProjectileDispenseBehavior::offset), Codec.DOUBLE.fieldOf("scale").forGetter(ShootProjectileDispenseBehavior::scale), ExtraCodecs.NON_NEGATIVE_FLOAT.fieldOf("uncertainty").forGetter(ShootProjectileDispenseBehavior::uncertainty), ExtraCodecs.NON_NEGATIVE_FLOAT.fieldOf("power").forGetter(ShootProjectileDispenseBehavior::power), ShootProjectileDispenseBehavior.DispenseSound.CODEC.optionalFieldOf("sound").forGetter(ShootProjectileDispenseBehavior::sound)).apply(i, ShootProjectileDispenseBehavior::new));
+   public static final MapCodec<ShootProjectileDispenseBehavior> MAP_CODEC = RecordCodecBuilder.mapCodec((i) -> i.group(Vec3.CODEC.fieldOf("offset").forGetter(ShootProjectileDispenseBehavior::offset), Codec.DOUBLE.fieldOf("scale").forGetter(ShootProjectileDispenseBehavior::scale), ExtraCodecs.floatRange(0.0F, 128.0F).fieldOf("uncertainty").forGetter(ShootProjectileDispenseBehavior::uncertainty), ExtraCodecs.floatRange(0.0F, 128.0F).fieldOf("power").forGetter(ShootProjectileDispenseBehavior::power), ShootProjectileDispenseBehavior.DispenseSound.CODEC.optionalFieldOf("sound").forGetter(ShootProjectileDispenseBehavior::sound)).apply(i, ShootProjectileDispenseBehavior::new));
    private static final DispenseSound DEFAULT_SOUND;
 
    public ShootProjectileDispenseBehavior {
