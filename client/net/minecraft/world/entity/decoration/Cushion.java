@@ -56,7 +56,7 @@ public class Cushion extends BlockAttachedEntity {
    }
 
    public void dropItem(final ServerLevel level, final @Nullable Entity causedBy) {
-      this.playSound(SoundEvents.CUSHION_BREAK, 1.0F, 1.0F);
+      this.playSound(SoundEvents.CUSHION_BREAK);
       this.showBreakingParticles();
       if ((Boolean)level.getGameRules().get(GameRules.ENTITY_DROPS)) {
          if (causedBy instanceof Player) {
@@ -113,7 +113,7 @@ public class Cushion extends BlockAttachedEntity {
    public InteractionResult interact(final Player player, final InteractionHand hand, final Vec3 location) {
       if (!player.isSecondaryUseActive() && !this.isVehicle()) {
          if (!this.level().isClientSide() && player.startRiding(this)) {
-            this.playSound(SoundEvents.CUSHION_SIT, 1.0F, 1.0F);
+            this.playSound(SoundEvents.CUSHION_SIT);
             return InteractionResult.SUCCESS_SERVER;
          } else {
             return InteractionResult.CONSUME;
@@ -126,7 +126,7 @@ public class Cushion extends BlockAttachedEntity {
    protected void removePassenger(final Entity passenger) {
       super.removePassenger(passenger);
       if (!this.level().isClientSide() && this.getRemovalReason() == null) {
-         this.playSound(SoundEvents.CUSHION_GET_UP, 1.0F, 1.0F);
+         this.playSound(SoundEvents.CUSHION_GET_UP);
       }
 
    }
@@ -161,7 +161,7 @@ public class Cushion extends BlockAttachedEntity {
 
    public void thunderHit(final ServerLevel level, final LightningBolt lightningBolt) {
       if (!this.isRemoved()) {
-         this.kill(level, lightningBolt);
+         this.kill(level, this.damageSources().lightningBolt());
          this.dropItem(level, lightningBolt);
       }
 

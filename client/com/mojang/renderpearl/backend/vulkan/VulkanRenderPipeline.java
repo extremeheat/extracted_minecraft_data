@@ -1,14 +1,16 @@
 package com.mojang.renderpearl.backend.vulkan;
 
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.DepthStencilState;
+import com.mojang.renderpearl.api.pipeline.SpvModule;
+import com.mojang.renderpearl.api.pipeline.StencilTest;
+import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import it.unimi.dsi.fastutil.longs.LongArrayList;
 import it.unimi.dsi.fastutil.longs.LongList;
 import java.nio.ByteBuffer;
-import java.nio.IntBuffer;
 import java.nio.LongBuffer;
 import java.util.List;
 import java.util.Objects;
@@ -28,36 +30,42 @@ import org.lwjgl.vulkan.VkPipelineInputAssemblyStateCreateInfo;
 import org.lwjgl.vulkan.VkPipelineLayoutCreateInfo;
 import org.lwjgl.vulkan.VkPipelineMultisampleStateCreateInfo;
 import org.lwjgl.vulkan.VkPipelineRasterizationStateCreateInfo;
-import org.lwjgl.vulkan.VkPipelineRenderingCreateInfoKHR;
 import org.lwjgl.vulkan.VkPipelineShaderStageCreateInfo;
 import org.lwjgl.vulkan.VkPipelineVertexInputDivisorStateCreateInfoEXT;
 import org.lwjgl.vulkan.VkPipelineVertexInputStateCreateInfo;
 import org.lwjgl.vulkan.VkPipelineViewportStateCreateInfo;
 import org.lwjgl.vulkan.VkPushConstantRange;
 import org.lwjgl.vulkan.VkShaderModuleCreateInfo;
+import org.lwjgl.vulkan.VkStencilOpState;
 import org.lwjgl.vulkan.VkVertexInputAttributeDescription;
 import org.lwjgl.vulkan.VkVertexInputBindingDescription;
 import org.lwjgl.vulkan.VkVertexInputBindingDivisorDescriptionEXT;
 
 public final class VulkanRenderPipeline implements BackendRenderPipeline, Destroyable {
    private final VulkanDevice device;
-   private final long withDepthPipeline;
-   private final long withoutDepthPipeline;
+   private final long pipeline;
    private final long pipelineLayout;
    private final long descriptorSetLayout;
    private final LongList shaderModules;
-   private final List<BindGroupLayout.UniformDescription> uniforms;
+   private final List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms;
+   private final int maxUniformBinding;
    private boolean closed;
 
-   public VulkanRenderPipeline(final VulkanDevice device, final long withDepthPipeline, final long withoutDepthPipeline, final long pipelineLayout, final long descriptorSetLayout, final LongList shaderModules, final List<BindGroupLayout.UniformDescription> uniforms) {
+   public VulkanRenderPipeline(final VulkanDevice device, final long pipeline, final long pipelineLayout, final long descriptorSetLayout, final LongList shaderModules, final List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms) {
       super();
       this.device = device;
-      this.withDepthPipeline = withDepthPipeline;
-      this.withoutDepthPipeline = withoutDepthPipeline;
+      this.pipeline = pipeline;
       this.pipelineLayout = pipelineLayout;
       this.descriptorSetLayout = descriptorSetLayout;
       this.shaderModules = shaderModules;
       this.uniforms = uniforms;
+      int maxBinding = 0;
+
+      for(CompiledRenderPipeline.CreateInfo.Uniform uniform : uniforms) {
+         maxBinding = Math.max(maxBinding, uniform.binding());
+      }
+
+      this.maxUniformBinding = maxBinding;
    }
 
    public boolean isClosed() {
@@ -71,7 +79,7 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
       }
    }
 
-   public static VulkanRenderPipeline compile(final VulkanDevice device, final BackendRenderPipeline.CreateInfo pipelineCreateInfo) {
+   public static VulkanRenderPipeline compile(final VulkanDevice device, final CompiledRenderPipeline.CreateInfo pipelineCreateInfo) {
       MemoryStack stack = MemoryStack.stackPush();
 
       long descriptorSetLayout;
@@ -81,38 +89,43 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
 
          for(int i = 0; i < descriptorCount; ++i) {
             VkDescriptorSetLayoutBinding binding = VkDescriptorSetLayoutBinding.calloc(stack);
+            CompiledRenderPipeline.CreateInfo.Uniform uniform = (CompiledRenderPipeline.CreateInfo.Uniform)pipelineCreateInfo.uniforms().get(i);
             byte var10001;
-            switch (((BindGroupLayout.UniformDescription)pipelineCreateInfo.uniforms().get(i)).type()) {
+            switch (uniform.type()) {
                case UNIFORM_BUFFER -> var10001 = 6;
                case COMBINED_IMAGE_SAMPLER -> var10001 = 1;
                case TEXEL_BUFFER -> var10001 = 4;
+               case INPUT_ATTACHMENT -> var10001 = 10;
                default -> throw new MatchException((String)null, (Throwable)null);
             }
 
             binding.descriptorType(var10001);
             binding.descriptorCount(1);
-            binding.binding(i);
-            binding.stageFlags(17);
+            binding.binding(uniform.binding());
+            binding.stageFlags(16);
+            if (uniform.type() != UniformType.INPUT_ATTACHMENT) {
+               binding.stageFlags(binding.stageFlags() | 1);
+            }
+
             bindings.put(binding);
          }
 
          bindings.flip();
          VkDescriptorSetLayoutCreateInfo setCreateInfo = VkDescriptorSetLayoutCreateInfo.calloc(stack).sType$Default();
-         setCreateInfo.flags(1);
          setCreateInfo.pBindings(bindings);
          LongBuffer pointer = stack.callocLong(1);
          VulkanUtils.crashIfFailure(device, VK12.vkCreateDescriptorSetLayout(device.vkDevice(), setCreateInfo, (VkAllocationCallbacks)null, pointer), "Can't create descriptor set layout for " + pipelineCreateInfo.name());
          descriptorSetLayout = pointer.get(0);
-      } catch (Throwable var41) {
+      } catch (Throwable var37) {
          if (stack != null) {
             try {
                stack.close();
-            } catch (Throwable var37) {
-               var41.addSuppressed(var37);
+            } catch (Throwable var33) {
+               var37.addSuppressed(var33);
             }
          }
 
-         throw var41;
+         throw var37;
       }
 
       if (stack != null) {
@@ -136,16 +149,16 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
          VulkanUtils.crashIfFailure(device, VK12.vkCreatePipelineLayout(device.vkDevice(), createInfo, (VkAllocationCallbacks)null, pointer), "Can't create pipeline for " + pipelineCreateInfo.name());
          pipelineLayout = pointer.get(0);
          device.instance().debug().setObjectName(device.vkDevice(), 17, pipelineLayout, (Supplier)(() -> "Pipeline layout for " + pipelineCreateInfo.name()));
-      } catch (Throwable var40) {
+      } catch (Throwable var36) {
          if (stack != null) {
             try {
                stack.close();
-            } catch (Throwable var36) {
-               var40.addSuppressed(var36);
+            } catch (Throwable var32) {
+               var36.addSuppressed(var32);
             }
          }
 
-         throw var40;
+         throw var36;
       }
 
       if (stack != null) {
@@ -155,37 +168,37 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
       LongList compiledShaderModules = new LongArrayList();
       MemoryStack stack = MemoryStack.stackPush();
 
-      VulkanRenderPipeline var33;
+      VulkanRenderPipeline var29;
       try {
          VkPipelineShaderStageCreateInfo.Buffer shaderStages = VkPipelineShaderStageCreateInfo.calloc(pipelineCreateInfo.shaders().size(), stack);
 
-         for(BackendRenderPipeline.CreateInfo.Shader shader : pipelineCreateInfo.shaders()) {
+         for(SpvModule shader : pipelineCreateInfo.shaders()) {
             MemoryStack var13 = stack.push();
 
             long module;
             try {
-               VkShaderModuleCreateInfo info = VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(shader.module().spv());
+               VkShaderModuleCreateInfo info = VkShaderModuleCreateInfo.calloc(stack).sType$Default().pCode(shader.spv());
                LongBuffer pointer = stack.callocLong(1);
-               int var71 = VK12.vkCreateShaderModule(device.vkDevice(), info, (VkAllocationCallbacks)null, pointer);
+               int var69 = VK12.vkCreateShaderModule(device.vkDevice(), info, (VkAllocationCallbacks)null, pointer);
                String var10002 = shader.name();
-               VulkanUtils.crashIfFailure(device, var71, "Can't compile " + var10002 + " (" + String.valueOf(shader.module().type()) + ") for pipeline " + pipelineCreateInfo.name());
+               VulkanUtils.crashIfFailure(device, var69, "Can't compile " + var10002 + " (" + String.valueOf(shader.type()) + ") for pipeline " + pipelineCreateInfo.name());
                VulkanDebug var10000 = device.instance().debug();
-               VkDevice var72 = device.vkDevice();
+               VkDevice var70 = device.vkDevice();
                long var10003 = pointer.get(0);
                Objects.requireNonNull(pipelineCreateInfo);
-               var10000.setObjectName(var72, 15, var10003, (Supplier)(pipelineCreateInfo::name));
+               var10000.setObjectName(var70, 15, var10003, (Supplier)(pipelineCreateInfo::name));
                module = pointer.get(0);
                compiledShaderModules.add(module);
-            } catch (Throwable var38) {
+            } catch (Throwable var34) {
                if (var13 != null) {
                   try {
                      var13.close();
-                  } catch (Throwable var35) {
-                     var38.addSuppressed(var35);
+                  } catch (Throwable var31) {
+                     var34.addSuppressed(var31);
                   }
                }
 
-               throw var38;
+               throw var34;
             }
 
             if (var13 != null) {
@@ -193,16 +206,16 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
             }
 
             ByteBuffer entryPoint = stack.UTF8(shader.entryPoint());
-            VkPipelineShaderStageCreateInfo stage = VkPipelineShaderStageCreateInfo.calloc(stack).sType$Default().stage(VulkanConst.toVk(shader.module().type())).module(module).pName(entryPoint);
+            VkPipelineShaderStageCreateInfo stage = VkPipelineShaderStageCreateInfo.calloc(stack).sType$Default().stage(VulkanConst.toVk(shader.type())).module(module).pName(entryPoint);
             shaderStages.put(stage);
          }
 
          shaderStages.flip();
-         List<BackendRenderPipeline.CreateInfo.VertexBuffer> vertexBindings = pipelineCreateInfo.vertexBuffers();
+         List<CompiledRenderPipeline.CreateInfo.VertexBuffer> vertexBindings = pipelineCreateInfo.vertexBuffers();
          VkVertexInputBindingDescription.Buffer vertexBindingDescriptions = VkVertexInputBindingDescription.calloc(vertexBindings.size(), stack);
          VkVertexInputBindingDivisorDescriptionEXT.Buffer vertexBindingDivisorDescriptions = VkVertexInputBindingDivisorDescriptionEXT.calloc(vertexBindings.size(), stack);
 
-         for(BackendRenderPipeline.CreateInfo.VertexBuffer vertexBinding : vertexBindings) {
+         for(CompiledRenderPipeline.CreateInfo.VertexBuffer vertexBinding : vertexBindings) {
             VkVertexInputBindingDescription bindingDescription = VkVertexInputBindingDescription.calloc(stack).binding(vertexBinding.bufferSlot()).stride(vertexBinding.stride()).inputRate(vertexBinding.stepRate() > 0 ? 1 : 0);
             vertexBindingDescriptions.put(bindingDescription);
             if (vertexBinding.stepRate() > 0) {
@@ -215,7 +228,7 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
          vertexBindingDivisorDescriptions.flip();
          VkVertexInputAttributeDescription.Buffer vertexAttributeDescriptions = VkVertexInputAttributeDescription.calloc(pipelineCreateInfo.attribBindings().size(), stack);
 
-         for(BackendRenderPipeline.CreateInfo.AttribBinding attribBinding : pipelineCreateInfo.attribBindings()) {
+         for(CompiledRenderPipeline.CreateInfo.AttribBinding attribBinding : pipelineCreateInfo.attribBindings()) {
             VkVertexInputAttributeDescription attributeDescription = VkVertexInputAttributeDescription.calloc(stack).location(attribBinding.location()).binding(attribBinding.bufferSlot()).offset(attribBinding.offset()).format(VulkanConst.toVk(attribBinding.format()));
             vertexAttributeDescriptions.put(attributeDescription);
          }
@@ -238,74 +251,69 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
             vkDepthStencilState.depthTestEnable(true);
             vkDepthStencilState.depthWriteEnable(depthStencilState.writeDepth());
             vkDepthStencilState.depthCompareOp(VulkanConst.toVk(depthStencilState.depthTest()));
-         }
-
-         List<ColorTargetState> colorTargetStates = pipelineCreateInfo.colorTargetStates();
-         VkPipelineColorBlendAttachmentState.Buffer blendAttachments = VkPipelineColorBlendAttachmentState.calloc(colorTargetStates.size(), stack);
-
-         for(ColorTargetState colorTargetState : colorTargetStates) {
-            blendAttachments.colorWriteMask(colorTargetState != null ? VulkanConst.toVk(colorTargetState) : 0);
-            if (colorTargetState != null && colorTargetState.blendFunction().isPresent()) {
-               applyBlendInformation(blendAttachments, (BlendFunction)colorTargetState.blendFunction().get());
+            StencilTest stencilTest = depthStencilState.stencilTest();
+            if (stencilTest != null) {
+               vkDepthStencilState.stencilTestEnable(true);
+               setupStencilState(stencilTest.front(), vkDepthStencilState.front());
+               setupStencilState(stencilTest.back(), vkDepthStencilState.back());
             }
-
-            blendAttachments.position(blendAttachments.position() + 1);
          }
 
-         blendAttachments.position(0);
+         VkPipelineColorBlendAttachmentState.Buffer blendAttachments = VkPipelineColorBlendAttachmentState.calloc(pipelineCreateInfo.subpass().colorAttachments().size(), stack);
+         List<ColorTargetState> colorTargetStates = pipelineCreateInfo.colorTargetStates();
+
+         for(int i = 0; i < colorTargetStates.size(); ++i) {
+            ColorTargetState state = (ColorTargetState)colorTargetStates.get(i);
+            VkPipelineColorBlendAttachmentState attachment = (VkPipelineColorBlendAttachmentState)blendAttachments.get(i);
+            if (state == null) {
+               attachment.colorWriteMask(0);
+            } else {
+               attachment.colorWriteMask(VulkanConst.toVk(state));
+               if (state.blendFunction().isPresent()) {
+                  BlendFunction blendFunction = (BlendFunction)state.blendFunction().get();
+                  attachment.blendEnable(true);
+                  attachment.colorBlendOp(VulkanConst.toVk(blendFunction.color().op()));
+                  attachment.alphaBlendOp(VulkanConst.toVk(blendFunction.alpha().op()));
+                  attachment.dstAlphaBlendFactor(VulkanConst.toVk(blendFunction.alpha().destFactor()));
+                  attachment.dstColorBlendFactor(VulkanConst.toVk(blendFunction.color().destFactor()));
+                  attachment.srcAlphaBlendFactor(VulkanConst.toVk(blendFunction.alpha().sourceFactor()));
+                  attachment.srcColorBlendFactor(VulkanConst.toVk(blendFunction.color().sourceFactor()));
+               }
+            }
+         }
+
          VkPipelineColorBlendStateCreateInfo colorBlendState = VkPipelineColorBlendStateCreateInfo.calloc(stack).sType$Default().pAttachments(blendAttachments);
          VkPipelineViewportStateCreateInfo viewportState = VkPipelineViewportStateCreateInfo.calloc(stack).sType$Default().scissorCount(1).viewportCount(1);
          VkPipelineMultisampleStateCreateInfo multisampleState = VkPipelineMultisampleStateCreateInfo.calloc(stack).sType$Default().rasterizationSamples(1).sampleShadingEnable(false);
          VkPipelineDynamicStateCreateInfo dynamicStateInfo = VkPipelineDynamicStateCreateInfo.calloc(stack).sType$Default().pDynamicStates(stack.ints(1, 0));
-         VkPipelineRenderingCreateInfoKHR renderingInfo = VkPipelineRenderingCreateInfoKHR.calloc(stack).sType$Default();
-         IntBuffer colorAttachmentFormats = stack.mallocInt(colorTargetStates.size());
-
-         for(int i = 0; i < colorTargetStates.size(); ++i) {
-            ColorTargetState colorTargetState = (ColorTargetState)colorTargetStates.get(i);
-            colorAttachmentFormats.put(i, colorTargetState != null ? VulkanConst.toVk(colorTargetState.format()) : 0);
-         }
-
-         renderingInfo.pColorAttachmentFormats(colorAttachmentFormats);
-         renderingInfo.depthAttachmentFormat(126);
-         VkGraphicsPipelineCreateInfo.Buffer createInfo = VkGraphicsPipelineCreateInfo.calloc(1, stack).sType$Default().flags(0).pStages(shaderStages).pVertexInputState(vertexInputState).pInputAssemblyState(inputAssemblyState).pRasterizationState(rasterizationState).pDepthStencilState(vkDepthStencilState).pColorBlendState(colorBlendState).pViewportState(viewportState).pMultisampleState(multisampleState).pDynamicState(dynamicStateInfo).layout(pipelineLayout).pNext(renderingInfo);
+         VkGraphicsPipelineCreateInfo.Buffer createInfo = VkGraphicsPipelineCreateInfo.calloc(1, stack).sType$Default().flags(0).pStages(shaderStages).pVertexInputState(vertexInputState).pInputAssemblyState(inputAssemblyState).pRasterizationState(rasterizationState).pDepthStencilState(vkDepthStencilState).pColorBlendState(colorBlendState).pViewportState(viewportState).pMultisampleState(multisampleState).pDynamicState(dynamicStateInfo).layout(pipelineLayout).renderPass(device.renderpassCache().getRenderPass(pipelineCreateInfo.subpass().renderPassLayout())).subpass(pipelineCreateInfo.subpass().index());
          LongBuffer pointer = stack.callocLong(1);
          VulkanUtils.crashIfFailure(device, VK12.vkCreateGraphicsPipelines(device.vkDevice(), 0L, createInfo, (VkAllocationCallbacks)null, pointer), "Can't compile pipeline " + pipelineCreateInfo.name());
-         long withDepthPipeline = pointer.get(0);
-         device.instance().debug().setObjectName(device.vkDevice(), 19, withDepthPipeline, (Supplier)(() -> "Pipeline " + pipelineCreateInfo.name()));
-         long withoutDepthPipeline;
-         if (depthStencilState == null) {
-            renderingInfo.depthAttachmentFormat(0);
-            VulkanUtils.crashIfFailure(device, VK12.vkCreateGraphicsPipelines(device.vkDevice(), 0L, createInfo, (VkAllocationCallbacks)null, pointer), "Can't compile pipeline " + pipelineCreateInfo.name());
-            withoutDepthPipeline = pointer.get(0);
-            device.instance().debug().setObjectName(device.vkDevice(), 19, withoutDepthPipeline, (Supplier)(() -> "Pipeline " + pipelineCreateInfo.name()));
-         } else {
-            withoutDepthPipeline = 0L;
-         }
-
-         var33 = new VulkanRenderPipeline(device, withDepthPipeline, withoutDepthPipeline, pipelineLayout, descriptorSetLayout, compiledShaderModules, pipelineCreateInfo.uniforms());
-      } catch (Throwable var39) {
+         long pipeline = pointer.get(0);
+         device.instance().debug().setObjectName(device.vkDevice(), 19, pipeline, (Supplier)(() -> "Pipeline " + pipelineCreateInfo.name()));
+         var29 = new VulkanRenderPipeline(device, pipeline, pipelineLayout, descriptorSetLayout, compiledShaderModules, pipelineCreateInfo.uniforms());
+      } catch (Throwable var35) {
          if (stack != null) {
             try {
                stack.close();
-            } catch (Throwable var34) {
-               var39.addSuppressed(var34);
+            } catch (Throwable var30) {
+               var35.addSuppressed(var30);
             }
          }
 
-         throw var39;
+         throw var35;
       }
 
       if (stack != null) {
          stack.close();
       }
 
-      return var33;
+      return var29;
    }
 
    public void destroy() {
-      if (this.withDepthPipeline != 0L) {
-         VK12.vkDestroyPipeline(this.device.vkDevice(), this.withoutDepthPipeline, (VkAllocationCallbacks)null);
-         VK12.vkDestroyPipeline(this.device.vkDevice(), this.withDepthPipeline, (VkAllocationCallbacks)null);
+      if (this.pipeline != 0L) {
+         VK12.vkDestroyPipeline(this.device.vkDevice(), this.pipeline, (VkAllocationCallbacks)null);
          VK12.vkDestroyPipelineLayout(this.device.vkDevice(), this.pipelineLayout, (VkAllocationCallbacks)null);
          VK12.vkDestroyDescriptorSetLayout(this.device.vkDevice(), this.descriptorSetLayout, (VkAllocationCallbacks)null);
 
@@ -316,6 +324,16 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
       }
    }
 
+   private static void setupStencilState(final StencilTest.PerFace face, final VkStencilOpState vkState) {
+      vkState.failOp(VulkanConst.toVk(face.fail()));
+      vkState.passOp(VulkanConst.toVk(face.pass()));
+      vkState.depthFailOp(VulkanConst.toVk(face.depthFail()));
+      vkState.compareOp(VulkanConst.toVk(face.compare()));
+      vkState.compareMask(face.compareMask());
+      vkState.writeMask(face.writeMask());
+      vkState.reference(face.reference());
+   }
+
    private static void applyBlendInformation(final VkPipelineColorBlendAttachmentState.Buffer blendAttachments, final BlendFunction blendFunction) {
       blendAttachments.blendEnable(true).colorBlendOp(VulkanConst.toVk(blendFunction.color().op())).alphaBlendOp(VulkanConst.toVk(blendFunction.alpha().op())).dstAlphaBlendFactor(VulkanConst.toVk(blendFunction.alpha().destFactor())).dstColorBlendFactor(VulkanConst.toVk(blendFunction.color().destFactor())).srcAlphaBlendFactor(VulkanConst.toVk(blendFunction.alpha().sourceFactor())).srcColorBlendFactor(VulkanConst.toVk(blendFunction.color().sourceFactor()));
    }
@@ -324,19 +342,23 @@ public final class VulkanRenderPipeline implements BackendRenderPipeline, Destro
       return this.device;
    }
 
-   public long withDepthPipeline() {
-      return this.withDepthPipeline;
-   }
-
-   public long withoutDepthPipeline() {
-      return this.withoutDepthPipeline;
+   public long vkPipeline() {
+      return this.pipeline;
    }
 
    public long pipelineLayout() {
       return this.pipelineLayout;
    }
 
-   public List<BindGroupLayout.UniformDescription> uniforms() {
+   public long descriptorSetLayout() {
+      return this.descriptorSetLayout;
+   }
+
+   public List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms() {
       return this.uniforms;
+   }
+
+   public int maxUniformBinding() {
+      return this.maxUniformBinding;
    }
 }

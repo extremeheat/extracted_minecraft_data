@@ -1,12 +1,14 @@
 package com.mojang.renderpearl.backend.opengl;
 
-import com.mojang.blaze3d.systems.ScissorState;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.IndexType;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
 import com.mojang.renderpearl.backend.api.RenderPassBackend;
+import com.mojang.renderpearl.util.ScissorState;
 import it.unimi.dsi.fastutil.booleans.BooleanArrayList;
 import it.unimi.dsi.fastutil.booleans.BooleanList;
 import it.unimi.dsi.fastutil.objects.ReferenceArrayList;
@@ -16,28 +18,32 @@ import java.nio.IntBuffer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.PointerBuffer;
+import org.lwjgl.opengl.GL33C;
 
 class GlRenderPass implements RenderPassBackend {
    private final GlCommandEncoder encoder;
    private final GlDevice device;
    private final ScissorState defaultScissorState;
    protected @Nullable GlRenderPipeline pipeline;
-   protected final @Nullable GpuBufferSlice[] vertexBuffers = new GpuBufferSlice[16];
-   protected boolean vertexBufferDirty = true;
+   protected final @Nullable GpuBufferSlice[] vertexBuffers;
+   protected boolean vertexBufferDirty;
    protected @Nullable GpuBuffer indexBuffer;
    protected IndexType indexType;
    protected boolean indexBufferDirty;
    private final ScissorState scissorState;
    protected boolean scissorStateDirty;
-   protected final ReferenceList<Object> uniforms;
+   protected final ReferenceList<@Nullable Object> uniforms;
    protected final BooleanList dirtyUniforms;
    protected boolean anyUniformDirty;
    protected @Nullable GpuBufferSlice pushConstants;
    protected boolean pushConstantsDirty;
-   protected final int colorAttachmentCount;
+   private final RenderPassLayout renderPassLayout;
+   private int currentSubpass;
 
-   public GlRenderPass(final GlCommandEncoder encoder, final GlDevice device, final int colorAttachmentCount, final ScissorState defaultScissorState) {
+   public GlRenderPass(final GlCommandEncoder encoder, final GlDevice device, final ScissorState defaultScissorState, final RenderPassLayout renderPassLayout) {
       super();
+      this.vertexBuffers = new GpuBufferSlice[CompiledRenderPipeline.CreateInfo.MAX_VERTEX_BUFFERS];
+      this.vertexBufferDirty = true;
       this.indexType = IndexType.INT;
       this.indexBufferDirty = false;
       this.scissorState = new ScissorState();
@@ -46,18 +52,26 @@ class GlRenderPass implements RenderPassBackend {
       this.dirtyUniforms = new BooleanArrayList();
       this.anyUniformDirty = false;
       this.pushConstantsDirty = false;
+      this.currentSubpass = 0;
       this.encoder = encoder;
       this.device = device;
-      this.colorAttachmentCount = colorAttachmentCount;
       this.defaultScissorState = defaultScissorState;
       this.scissorState.setFrom(defaultScissorState);
+      this.renderPassLayout = renderPassLayout;
+   }
+
+   public void nextSubpass() {
+      ++this.currentSubpass;
+      this.encoder.beginSubpass(this.renderPassLayout, this.currentSubpass);
    }
 
    public void pushDebugGroup(final Supplier<String> label) {
+      this.device.ensureCurrent();
       this.device.debugLabels().pushDebugGroup(label);
    }
 
    public void popDebugGroup() {
+      this.device.ensureCurrent();
       this.device.debugLabels().popDebugGroup();
    }
 
@@ -67,9 +81,9 @@ class GlRenderPass implements RenderPassBackend {
       } else {
          if (this.pipeline == null || this.pipeline != pipeline) {
             this.uniforms.clear();
-            this.uniforms.size(glRenderPipeline.program().uniformCount());
+            this.uniforms.size(glRenderPipeline.program().maxUniformBinding() + 1);
             this.dirtyUniforms.clear();
-            this.dirtyUniforms.size(glRenderPipeline.program().uniformCount());
+            this.dirtyUniforms.size(glRenderPipeline.program().maxUniformBinding() + 1);
 
             for(int i = 0; i < this.dirtyUniforms.size(); ++i) {
                this.dirtyUniforms.set(i, true);
@@ -93,6 +107,10 @@ class GlRenderPass implements RenderPassBackend {
    public void pushConstants(final ByteBuffer value) {
       this.pushConstants = this.encoder.transientMemory().uploadGpu(value, (long)this.device.getDeviceInfo().limits().minUniformOffsetAlignment(), 128);
       this.pushConstantsDirty = true;
+   }
+
+   public void setViewport(final int x, final int y, final int width, final int height) {
+      GL33C.glViewport(x, y, width, height);
    }
 
    public void enableScissor(final int x, final int y, final int width, final int height) {

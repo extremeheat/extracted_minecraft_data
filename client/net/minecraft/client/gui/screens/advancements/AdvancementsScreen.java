@@ -1,7 +1,7 @@
 package net.minecraft.client.gui.screens.advancements;
 
-import com.google.common.collect.Maps;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import net.minecraft.advancements.AdvancementHolder;
@@ -9,6 +9,7 @@ import net.minecraft.advancements.AdvancementNode;
 import net.minecraft.advancements.AdvancementTree;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.screens.Screen;
@@ -16,7 +17,6 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientAdvancements;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundSeenAdvancementsPacket;
@@ -59,7 +59,7 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
    public AdvancementsScreen(final ClientAdvancements advancements, final @Nullable Screen lastScreen) {
       super(TITLE);
       this.layout = new HeaderAndFooterLayout(this);
-      this.tabs = Maps.newLinkedHashMap();
+      this.tabs = new LinkedHashMap();
       this.advancements = advancements;
       this.lastScreen = lastScreen;
    }
@@ -111,7 +111,7 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
    }
 
    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-      if (event.button() == 1) {
+      if (event.isLeftMouse()) {
          int xo = (this.width - 252) / 2;
          int yo = (this.height - 140) / 2;
 
@@ -140,12 +140,12 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
       }
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       graphics.nextStratum();
       this.extractInside(graphics);
       graphics.nextStratum();
-      this.extractWindow(graphics, mouseX, mouseY);
+      this.extractWindow(graphics);
       if (this.isScrolling && this.selectedTab != null) {
          if (this.selectedTab.canScrollHorizontally() && this.selectedTab.canScrollVertically()) {
             graphics.requestCursor(CursorTypes.RESIZE_ALL);
@@ -156,11 +156,11 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
          }
       }
 
-      this.extractTooltips(graphics, mouseX, mouseY);
+      this.extractTooltips(graphics);
    }
 
    public boolean mouseDragged(final MouseButtonEvent event, final double dx, final double dy) {
-      if (event.button() != 1) {
+      if (!event.isLeftMouse()) {
          this.isScrolling = false;
          return false;
       } else {
@@ -181,7 +181,7 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
 
    public boolean mouseScrolled(final double x, final double y, final double scrollX, final double scrollY) {
       if (this.selectedTab != null) {
-         this.selectedTab.scroll(scrollX * 16.0, scrollY * 16.0);
+         this.selectedTab.scroll(-scrollX * 16.0, scrollY * 16.0);
          return true;
       } else {
          return false;
@@ -208,11 +208,11 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
       }
    }
 
-   public void extractWindow(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-      graphics.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, this.leftPos, this.topPos, 0.0F, 0.0F, 252, 140, 256, 256);
+   public void extractWindow(final GuiGraphicsExtractor graphics) {
+      graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, this.leftPos, this.topPos, 0.0F, 0.0F, 252, 140, 256, 256);
       if (this.tabs.size() > 1) {
          for(AdvancementTab tab : this.tabs.values()) {
-            tab.extractTab(graphics, this.leftPos, this.topPos, mouseX, mouseY, tab == this.selectedTab);
+            tab.extractTab(graphics, this.leftPos, this.topPos, tab == this.selectedTab);
          }
 
          for(AdvancementTab tab : this.tabs.values()) {
@@ -223,7 +223,7 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
       graphics.text(this.font, this.selectedTab != null ? this.selectedTab.getTitle() : TITLE, this.leftPos + 8, this.topPos + 6, -12566464, false);
    }
 
-   private void extractTooltips(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+   private void extractTooltips(final GuiGraphicsExtractor graphics) {
       if (this.selectedTab != null) {
          graphics.pose().pushMatrix();
          graphics.pose().translate((float)(this.leftPos + 9), (float)(this.topPos + 18));
@@ -234,8 +234,8 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
 
       if (this.tabs.size() > 1) {
          for(AdvancementTab tab : this.tabs.values()) {
-            if (tab.isMouseOver(this.leftPos, this.topPos, (double)mouseX, (double)mouseY)) {
-               graphics.setTooltipForNextFrame(this.font, tab.getTitle(), mouseX, mouseY);
+            if (tab.isMouseOver(this.leftPos, this.topPos, (double)graphics.mouseX(), (double)graphics.mouseY())) {
+               graphics.setTooltipForNextFrame(this.font, tab.getTitle(), graphics.mouseX(), graphics.mouseY());
             }
          }
       }
@@ -267,6 +267,10 @@ public class AdvancementsScreen extends Screen implements ClientAdvancements.Lis
          if (tab != null) {
             tab.addAdvancement(task);
          }
+      }
+
+      for(AdvancementTab tab : this.tabs.values()) {
+         tab.centerIfNeeded();
       }
 
       this.advancements.progress().forEach((holder, progress) -> {

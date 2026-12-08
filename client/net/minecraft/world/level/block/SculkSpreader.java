@@ -1,7 +1,6 @@
 package net.minecraft.world.level.block;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -50,20 +49,31 @@ public class SculkSpreader {
    private final int noGrowthRadius;
    private final int chargeDecayRate;
    private final int additionalDecayRate;
-   private List<ChargeCursor> cursors = new ArrayList();
+   private final boolean canPlaceShriekers;
+   private List<ChargeCursor> cursors;
 
    public SculkSpreader(final boolean isWorldGeneration, final TagKey<Block> replaceableBlocks, final int growthSpawnCost, final int noGrowthRadius, final int chargeDecayRate, final int additionalDecayRate) {
+      this(isWorldGeneration, replaceableBlocks, growthSpawnCost, noGrowthRadius, chargeDecayRate, additionalDecayRate, true);
+   }
+
+   public SculkSpreader(final boolean isWorldGeneration, final TagKey<Block> replaceableBlocks, final int growthSpawnCost, final int noGrowthRadius, final int chargeDecayRate, final int additionalDecayRate, final boolean canPlaceShriekers) {
       super();
+      this.cursors = new ArrayList();
       this.isWorldGeneration = isWorldGeneration;
       this.replaceableBlocks = replaceableBlocks;
       this.growthSpawnCost = growthSpawnCost;
       this.noGrowthRadius = noGrowthRadius;
       this.chargeDecayRate = chargeDecayRate;
       this.additionalDecayRate = additionalDecayRate;
+      this.canPlaceShriekers = canPlaceShriekers;
    }
 
    public static SculkSpreader createLevelSpreader() {
-      return new SculkSpreader(false, BlockTags.SCULK_REPLACEABLE, 10, 4, 10, 5);
+      return createLevelSpreader(true);
+   }
+
+   public static SculkSpreader createLevelSpreader(final boolean canPlaceShriekers) {
+      return new SculkSpreader(false, BlockTags.SCULK_REPLACEABLE, 10, 4, 10, 5, canPlaceShriekers);
    }
 
    public static SculkSpreader createWorldGenSpreader() {
@@ -92,6 +102,10 @@ public class SculkSpreader {
 
    public boolean isWorldGeneration() {
       return this.isWorldGeneration;
+   }
+
+   public boolean canPlaceShriekers() {
+      return this.canPlaceShriekers;
    }
 
    @VisibleForTesting
@@ -365,7 +379,7 @@ public class SculkSpreader {
       }
 
       static {
-         DIRECTION_SET = Direction.CODEC.listOf().xmap((l) -> Sets.newEnumSet(l, Direction.class), Lists::newArrayList);
+         DIRECTION_SET = Direction.CODEC.listOf().xmap((l) -> Sets.newEnumSet(l, Direction.class), ArrayList::new);
          CODEC = RecordCodecBuilder.create((i) -> i.group(BlockPos.CODEC.fieldOf("pos").forGetter(ChargeCursor::getPos), Codec.intRange(0, 1000).optionalFieldOf("charge", 0).forGetter(ChargeCursor::getCharge), Codec.intRange(0, 1).optionalFieldOf("decay_delay", 1).forGetter(ChargeCursor::getDecayDelay), Codec.intRange(0, 2147483647).optionalFieldOf("update_delay", 0).forGetter((o) -> o.updateDelay), DIRECTION_SET.lenientOptionalFieldOf("facings").forGetter((o) -> Optional.ofNullable(o.getFacingData()))).apply(i, ChargeCursor::new));
       }
    }

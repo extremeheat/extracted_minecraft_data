@@ -14,14 +14,12 @@ import java.util.stream.Stream;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.InstrumentTags;
 import net.minecraft.tags.PaintingVariantTags;
@@ -74,7 +72,7 @@ public class CreativeModeTabs {
       return ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace(id));
    }
 
-   public static CreativeModeTab bootstrap(final Registry<CreativeModeTab> registry) {
+   public static void bootstrap(final WritableRegistry<CreativeModeTab> registry) {
       Registry.register(registry, (ResourceKey)BUILDING_BLOCKS, CreativeModeTab.builder(CreativeModeTab.Row.TOP, 0).title(Component.translatable("itemGroup.buildingBlocks")).icon(() -> new ItemStack(Blocks.BRICKS)).displayItems((parameters, buildingBlocks) -> {
          buildingBlocks.accept((ItemLike)Items.OAK_LOG);
          buildingBlocks.accept((ItemLike)Items.OAK_WOOD);
@@ -387,6 +385,31 @@ public class CreativeModeTabs {
          buildingBlocks.accept((ItemLike)Items.SULFUR_BRICK_STAIRS);
          buildingBlocks.accept((ItemLike)Items.SULFUR_BRICK_SLAB);
          buildingBlocks.accept((ItemLike)Items.SULFUR_BRICK_WALL);
+         buildingBlocks.accept((ItemLike)Items.PACKED_ICE);
+         buildingBlocks.accept((ItemLike)Items.PACKED_ICE_BRICKS);
+         buildingBlocks.accept((ItemLike)Items.PACKED_ICE_BRICK_STAIRS);
+         buildingBlocks.accept((ItemLike)Items.PACKED_ICE_BRICK_SLAB);
+         buildingBlocks.accept((ItemLike)Items.PACKED_ICE_BRICK_WALL);
+         buildingBlocks.accept((ItemLike)Items.CHISELED_PACKED_ICE);
+         buildingBlocks.accept((ItemLike)Items.SNOW);
+         buildingBlocks.accept((ItemLike)Items.SNOW_BLOCK);
+         buildingBlocks.accept((ItemLike)Items.SNOW_BRICKS);
+         buildingBlocks.accept((ItemLike)Items.SNOW_BRICK_STAIRS);
+         buildingBlocks.accept((ItemLike)Items.SNOW_BRICK_SLAB);
+         buildingBlocks.accept((ItemLike)Items.SNOW_BRICK_WALL);
+         buildingBlocks.accept((ItemLike)Items.CALCITE);
+         buildingBlocks.accept((ItemLike)Items.CALCITE_PILLAR);
+         buildingBlocks.accept((ItemLike)Items.CALCITE_STAIRS);
+         buildingBlocks.accept((ItemLike)Items.CALCITE_SLAB);
+         buildingBlocks.accept((ItemLike)Items.CALCITE_WALL);
+         buildingBlocks.accept((ItemLike)Items.POLISHED_CALCITE);
+         buildingBlocks.accept((ItemLike)Items.POLISHED_CALCITE_STAIRS);
+         buildingBlocks.accept((ItemLike)Items.POLISHED_CALCITE_SLAB);
+         buildingBlocks.accept((ItemLike)Items.POLISHED_CALCITE_WALL);
+         buildingBlocks.accept((ItemLike)Items.POLISHED_CALCITE_BRICKS);
+         buildingBlocks.accept((ItemLike)Items.POLISHED_CALCITE_BRICK_STAIRS);
+         buildingBlocks.accept((ItemLike)Items.POLISHED_CALCITE_BRICK_SLAB);
+         buildingBlocks.accept((ItemLike)Items.POLISHED_CALCITE_BRICK_WALL);
          buildingBlocks.accept((ItemLike)Items.SEA_LANTERN);
          buildingBlocks.accept((ItemLike)Items.PRISMARINE);
          buildingBlocks.accept((ItemLike)Items.PRISMARINE_STAIRS);
@@ -519,6 +542,9 @@ public class CreativeModeTabs {
          naturalBlocks.accept((ItemLike)Items.ICE);
          naturalBlocks.accept((ItemLike)Items.PACKED_ICE);
          naturalBlocks.accept((ItemLike)Items.BLUE_ICE);
+         naturalBlocks.accept((ItemLike)Items.BRITTLE_ICE);
+         naturalBlocks.accept((ItemLike)Items.ICICLE);
+         naturalBlocks.accept((ItemLike)Items.ICE_CRYSTAL);
          naturalBlocks.accept((ItemLike)Items.SNOW_BLOCK);
          naturalBlocks.accept((ItemLike)Items.SNOW);
          naturalBlocks.accept((ItemLike)Items.MOSS_BLOCK);
@@ -825,7 +851,7 @@ public class CreativeModeTabs {
          functionalBlocks.accept((ItemLike)Items.ITEM_FRAME);
          functionalBlocks.accept((ItemLike)Items.GLOW_ITEM_FRAME);
          functionalBlocks.accept((ItemLike)Items.PAINTING);
-         parameters.holders().lookup(Registries.PAINTING_VARIANT).ifPresent((paintings) -> generatePresetPaintings(functionalBlocks, parameters.holders(), paintings, (variant) -> variant.is(PaintingVariantTags.PLACEABLE), CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS));
+         parameters.holders().lookup(Registries.PAINTING_VARIANT).ifPresent((paintings) -> generatePresetPaintings(functionalBlocks, paintings, (variant) -> variant.is(PaintingVariantTags.PLACEABLE), CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS));
          functionalBlocks.accept((ItemLike)Items.BOOKSHELF);
          functionalBlocks.accept((ItemLike)Items.CHISELED_BOOKSHELF);
          functionalBlocks.accept((ItemLike)Items.OAK_SHELF);
@@ -1113,6 +1139,7 @@ public class CreativeModeTabs {
          toolsAndUtilities.accept((ItemLike)Items.MUSIC_DISC_TEARS);
          toolsAndUtilities.accept((ItemLike)Items.MUSIC_DISC_LAVA_CHICKEN);
          toolsAndUtilities.accept((ItemLike)Items.MUSIC_DISC_BOUNCE);
+         toolsAndUtilities.accept((ItemLike)Items.MUSIC_DISC_FLURRY);
       }).build());
       Registry.register(registry, (ResourceKey)COMBAT, CreativeModeTab.builder(CreativeModeTab.Row.BOTTOM, 1).title(Component.translatable("itemGroup.combat")).icon(() -> new ItemStack(Items.NETHERITE_SWORD)).displayItems((parameters, combat) -> {
          combat.accept((ItemLike)Items.WOODEN_SWORD);
@@ -1184,6 +1211,7 @@ public class CreativeModeTabs {
          combat.accept((ItemLike)Items.TNT);
          combat.accept((ItemLike)Items.END_CRYSTAL);
          combat.accept((ItemLike)Items.SNOWBALL);
+         combat.accept((ItemLike)Items.ICE_BALL);
          combat.accept((ItemLike)Items.EGG);
          combat.accept((ItemLike)Items.BROWN_EGG);
          combat.accept((ItemLike)Items.BLUE_EGG);
@@ -1274,6 +1302,7 @@ public class CreativeModeTabs {
          ingredients.accept((ItemLike)Items.STRING);
          ingredients.accept((ItemLike)Items.FEATHER);
          ingredients.accept((ItemLike)Items.SNOWBALL);
+         ingredients.accept((ItemLike)Items.ICE_BALL);
          ingredients.accept((ItemLike)Items.EGG);
          ingredients.accept((ItemLike)Items.BROWN_EGG);
          ingredients.accept((ItemLike)Items.BLUE_EGG);
@@ -1438,6 +1467,7 @@ public class CreativeModeTabs {
          spawnEggs.accept((ItemLike)Items.BOGGED_SPAWN_EGG);
          spawnEggs.accept((ItemLike)Items.CAMEL_HUSK_SPAWN_EGG);
          spawnEggs.accept((ItemLike)Items.DROWNED_SPAWN_EGG);
+         spawnEggs.accept((ItemLike)Items.FROSTBITE_SPAWN_EGG);
          spawnEggs.accept((ItemLike)Items.HUSK_SPAWN_EGG);
          spawnEggs.accept((ItemLike)Items.PARCHED_SPAWN_EGG);
          spawnEggs.accept((ItemLike)Items.SKELETON_SPAWN_EGG);
@@ -1500,11 +1530,11 @@ public class CreativeModeTabs {
                opBlocks.accept(LightBlock.setLightOnStack(new ItemStack(Items.LIGHT), lightLevel));
             }
 
-            parameters.holders().lookup(Registries.PAINTING_VARIANT).ifPresent((paintings) -> generatePresetPaintings(opBlocks, parameters.holders(), paintings, (variant) -> !variant.is(PaintingVariantTags.PLACEABLE), CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS));
+            parameters.holders().lookup(Registries.PAINTING_VARIANT).ifPresent((paintings) -> generatePresetPaintings(opBlocks, paintings, (variant) -> !variant.is(PaintingVariantTags.PLACEABLE), CreativeModeTab.TabVisibility.PARENT_AND_SEARCH_TABS));
          }
 
       }).build());
-      return (CreativeModeTab)Registry.register(registry, (ResourceKey)INVENTORY, CreativeModeTab.builder(CreativeModeTab.Row.BOTTOM, 6).title(Component.translatable("itemGroup.inventory")).icon(() -> new ItemStack(Blocks.CHEST)).backgroundTexture(INVENTORY_BACKGROUND).hideTitle().alignedRight().type(CreativeModeTab.Type.INVENTORY).noScrollBar().build());
+      Registry.register(registry, (ResourceKey)INVENTORY, CreativeModeTab.builder(CreativeModeTab.Row.BOTTOM, 6).title(Component.translatable("itemGroup.inventory")).icon(() -> new ItemStack(Blocks.CHEST)).backgroundTexture(INVENTORY_BACKGROUND).hideTitle().alignedRight().type(CreativeModeTab.Type.INVENTORY).noScrollBar().build());
    }
 
    private static void registerColoredItems(final CreativeModeTab.Output coloredBlocks, final List<DyeColor> gameplayColorOrder, final ColorCollection<Item> items) {
@@ -1576,8 +1606,7 @@ public class CreativeModeTabs {
 
    }
 
-   private static void generatePresetPaintings(final CreativeModeTab.Output output, final HolderLookup.Provider context, final HolderLookup.RegistryLookup<PaintingVariant> paintings, final Predicate<Holder<PaintingVariant>> filter, final CreativeModeTab.TabVisibility tabVisibility) {
-      RegistryOps<Tag> ops = context.<Tag>createSerializationContext(NbtOps.INSTANCE);
+   private static void generatePresetPaintings(final CreativeModeTab.Output output, final HolderLookup.RegistryLookup<PaintingVariant> paintings, final Predicate<Holder<PaintingVariant>> filter, final CreativeModeTab.TabVisibility tabVisibility) {
       paintings.listElements().filter(filter).sorted(PAINTING_COMPARATOR).forEach((painting) -> {
          ItemStack stack = new ItemStack(Items.PAINTING);
          stack.set(DataComponents.PAINTING_VARIANT, painting);

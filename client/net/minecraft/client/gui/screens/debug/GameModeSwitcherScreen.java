@@ -1,18 +1,19 @@
 package net.minecraft.client.gui.screens.debug;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.GameNarrator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.game.ServerboundChangeGameModePacket;
@@ -39,7 +40,7 @@ public class GameModeSwitcherScreen extends Screen {
    private int firstMouseX;
    private int firstMouseY;
    private boolean setFirstMousePos;
-   private final List<GameModeSlot> slots = Lists.newArrayList();
+   private final List<GameModeSlot> slots = new ArrayList();
 
    public GameModeSwitcherScreen() {
       super(GameNarrator.NO_TITLE);
@@ -68,32 +69,40 @@ public class GameModeSwitcherScreen extends Screen {
 
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       graphics.centeredText(this.font, (Component)this.currentlyHovered.name, this.width / 2, this.height / 2 - 31 - 20, -1);
-      MutableComponent selectKey = Component.translatable("debug.gamemodes.select_next", this.minecraft.options.keyDebugSwitchGameMode.getTranslatedKeyMessage().copy().withStyle(ChatFormatting.AQUA));
-      graphics.centeredText(this.font, (Component)selectKey, this.width / 2, this.height / 2 + 5, -1);
+      graphics.centeredText(this.font, (Component)this.getSelectNextHint(), this.width / 2, this.height / 2 + 5, -1);
       if (!this.setFirstMousePos) {
-         this.firstMouseX = mouseX;
-         this.firstMouseY = mouseY;
+         this.firstMouseX = graphics.mouseX();
+         this.firstMouseY = graphics.mouseY();
          this.setFirstMousePos = true;
       }
 
-      boolean sameAsFirstMousePos = this.firstMouseX == mouseX && this.firstMouseY == mouseY;
+      boolean sameAsFirstMousePos = this.firstMouseX == graphics.mouseX() && this.firstMouseY == graphics.mouseY();
 
       for(GameModeSlot slot : this.slots) {
-         slot.extractRenderState(graphics, mouseX, mouseY, a);
+         slot.extractRenderState(graphics);
          slot.setSelected(this.currentlyHovered == slot.icon);
-         if (!sameAsFirstMousePos && slot.isHoveredOrFocused()) {
+         if (!sameAsFirstMousePos && slot.isMouseWithinSlot((double)graphics.mouseX(), (double)graphics.mouseY())) {
             this.currentlyHovered = slot.icon;
          }
       }
 
    }
 
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   private MutableComponent getSelectNextHint() {
+      return Component.translatable("debug.gamemodes.select_next", this.minecraft.options.keyDebugSwitchGameMode.getTranslatedKeyMessage().copy().withStyle(ChatFormatting.AQUA));
+   }
+
+   protected void updateNarrationState(final NarrationElementOutput output) {
+      output.add(NarratedElementType.TITLE, this.currentlyHovered.name);
+      output.add(NarratedElementType.USAGE, (Component)this.getSelectNextHint());
+   }
+
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
       int xo = this.width / 2 - 62;
       int yo = this.height / 2 - 31 - 27;
-      graphics.blit(RenderPipelines.GUI_TEXTURED, GAMEMODE_SWITCHER_LOCATION, xo, yo, 0.0F, 0.0F, 125, 75, 128, 128);
+      graphics.blit(GuiPipeline.TEXTURED, GAMEMODE_SWITCHER_LOCATION, xo, yo, 0.0F, 0.0F, 125, 75, 128, 128);
    }
 
    private void switchToHoveredGameMode() {
@@ -208,7 +217,7 @@ public class GameModeSwitcherScreen extends Screen {
          this.icon = icon;
       }
 
-      public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+      public void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
          this.extractSlot(graphics);
          if (this.isSelected) {
             this.extractSelection(graphics);
@@ -221,8 +230,8 @@ public class GameModeSwitcherScreen extends Screen {
          this.defaultButtonNarrationText(output);
       }
 
-      public boolean isHoveredOrFocused() {
-         return super.isHoveredOrFocused() || this.isSelected;
+      private boolean isMouseWithinSlot(final double mouseX, final double mouseY) {
+         return this.areCoordinatesInRectangle(mouseX, mouseY);
       }
 
       public void setSelected(final boolean isSelected) {
@@ -230,11 +239,11 @@ public class GameModeSwitcherScreen extends Screen {
       }
 
       private void extractSlot(final GuiGraphicsExtractor graphics) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)GameModeSwitcherScreen.SLOT_SPRITE, this.getX(), this.getY(), 26, 26);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)GameModeSwitcherScreen.SLOT_SPRITE, this.getX(), this.getY(), 26, 26);
       }
 
       private void extractSelection(final GuiGraphicsExtractor graphics) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)GameModeSwitcherScreen.SELECTION_SPRITE, this.getX(), this.getY(), 26, 26);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)GameModeSwitcherScreen.SELECTION_SPRITE, this.getX(), this.getY(), 26, 26);
       }
    }
 }

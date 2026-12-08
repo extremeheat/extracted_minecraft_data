@@ -36,11 +36,13 @@ import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.resources.server.DownloadedPackSource;
 import net.minecraft.client.telemetry.WorldSessionTelemetryManager;
+import net.minecraft.commands.SuggestionBox;
 import net.minecraft.core.Holder;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.PacketProcessor;
+import net.minecraft.network.QueryProperties;
 import net.minecraft.network.ServerboundPacketListener;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -69,6 +71,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.common.custom.DiscardedPayload;
 import net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket;
 import net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket;
+import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.ServerLinks;
 import net.minecraft.server.dialog.Dialog;
@@ -92,6 +95,7 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
    private ServerLinks serverLinks;
    protected final Map<UUID, PlayerInfo> seenPlayers;
    protected boolean seenInsecureChatWarning;
+   protected SuggestionBox commandSuggestions;
 
    protected ClientCommonPacketListenerImpl(final Minecraft minecraft, final Connection connection, final CommonListenerCookie cookie) {
       super();
@@ -106,17 +110,22 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
       this.serverLinks = cookie.serverLinks();
       this.seenPlayers = new HashMap(cookie.seenPlayers());
       this.seenInsecureChatWarning = cookie.seenInsecureChatWarning();
+      this.commandSuggestions = cookie.commandSuggestions();
    }
 
    public ServerLinks serverLinks() {
       return this.serverLinks;
    }
 
-   public void onPacketError(final Packet packet, final Exception cause) {
+   public SuggestionBox commandSuggestions() {
+      return this.commandSuggestions;
+   }
+
+   public void onPacketError(final Packet<?> packet, final Exception cause) {
       LOGGER.error("Failed to handle packet {}, disconnecting", packet, cause);
       Optional<Path> report = this.storeDisconnectionReport(packet, cause);
       Optional<URI> bugReportLink = this.serverLinks.findKnownType(ServerLinks.KnownLinkType.BUG_REPORT).map(ServerLinks.Entry::link);
-      this.connection.disconnect(new DisconnectionDetails(Component.translatable("disconnect.packetError"), report, bugReportLink));
+      this.connection.disconnect(new DisconnectionDetails(Connection.PACKET_HANDLER_ERROR_DISCONNECT_REASON, report, bugReportLink));
    }
 
    public DisconnectionDetails createDisconnectionInfo(final Component reason, final Throwable cause) {
@@ -125,7 +134,7 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
       return new DisconnectionDetails(reason, report, bugReportUrl);
    }
 
-   private Optional<Path> storeDisconnectionReport(final @Nullable Packet packet, final Throwable cause) {
+   private Optional<Path> storeDisconnectionReport(final @Nullable Packet<?> packet, final Throwable cause) {
       CrashReport report = CrashReport.forThrowable(cause, "Packet handling error");
       PacketUtils.fillCrashReport(report, this, packet);
       Path debugDir = this.minecraft.gameDirectory.toPath().resolve("debug");
@@ -327,9 +336,14 @@ public abstract class ClientCommonPacketListenerImpl implements ClientCommonPack
          this.connection.disconnect((Component)Component.translatable("disconnect.transfer"));
          this.connection.setReadOnly();
          this.connection.handleDisconnection();
-         ServerAddress address = new ServerAddress(packet.host(), packet.port());
+         ServerAddress address = new ServerAddress(packet.host(), packet.port(), QueryProperties.fromMap(packet.properties()));
          ConnectScreen.startConnecting((Screen)Objects.requireNonNullElseGet(this.postDisconnectScreen, TitleScreen::new), this.minecraft, address, this.serverData, false, new TransferState(this.serverCookies, this.seenPlayers, this.seenInsecureChatWarning));
       }
+   }
+
+   public void handleCommands(final ClientboundCommandsPacket packet) {
+      PacketUtils.ensureRunningOnSameThread(packet, this, (PacketProcessor)this.minecraft.packetProcessor());
+      this.commandSuggestions = SuggestionBox.fromPacket(packet);
    }
 
    public void handleDisconnect(final ClientboundDisconnectPacket packet) {

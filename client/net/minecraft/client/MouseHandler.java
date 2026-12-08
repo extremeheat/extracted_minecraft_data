@@ -37,10 +37,8 @@ import org.slf4j.Logger;
 public class MouseHandler {
    private static final Logger LOGGER = LogUtils.getLogger();
    public static final long DOUBLE_CLICK_THRESHOLD_MS = 250L;
+   private static final double MOUSE_INPUT_SWITCH_DISTANCE = 7.0;
    private final Minecraft minecraft;
-   private boolean isLeftPressed;
-   private boolean isMiddlePressed;
-   private boolean isRightPressed;
    private double xpos;
    private double ypos;
    private @Nullable LastClick lastClick;
@@ -53,7 +51,10 @@ public class MouseHandler {
    private double accumulatedDX;
    private double accumulatedDY;
    private final ScrollWheelHandler scrollWheelHandler;
-   private double lastHandleMovementTime = 4.9E-324;
+   private double lastHandleMovementTime = 0.0;
+   private double inputTypeAnchorX;
+   private double inputTypeAnchorY;
+   private boolean cursorHidden;
    private boolean mouseGrabbed;
 
    public MouseHandler(final Minecraft minecraft) {
@@ -127,14 +128,6 @@ public class MouseHandler {
          }
 
          if (this.minecraft.gui.screen() == null && this.minecraft.gui.overlay() == null) {
-            if (rawButtonInfo.button() == 1) {
-               this.isLeftPressed = pressed;
-            } else if (rawButtonInfo.button() == 2) {
-               this.isMiddlePressed = pressed;
-            } else if (rawButtonInfo.button() == 3) {
-               this.isRightPressed = pressed;
-            }
-
             InputConstants.Key mouseKey = InputConstants.Type.MOUSE.getOrCreate(rawButtonInfo.button());
             KeyMapping.set(mouseKey, pressed);
             if (pressed) {
@@ -152,6 +145,7 @@ public class MouseHandler {
 
    public void onScroll(final long handle, final double xoffset, final double yoffset) {
       if (handle != 0L && handle == this.minecraft.getWindow().handle()) {
+         this.minecraft.setLastInputType(InputType.MOUSE);
          this.minecraft.getFramerateLimitTracker().onInputReceived();
          boolean discreteScroll = (Boolean)this.minecraft.options.discreteMouseScroll().get();
          double scrollSensitivity = (Double)this.minecraft.options.mouseWheelSensitivity().get();
@@ -174,7 +168,7 @@ public class MouseHandler {
                   if (this.minecraft.gui.hud.getSpectatorGui().isMenuActive()) {
                      this.minecraft.gui.hud.getSpectatorGui().onMouseScrolled(-wheel);
                   } else {
-                     float speed = Mth.clamp(this.minecraft.player.getAbilities().getFlyingSpeed() + (float)wheelXY.y * 0.005F, 0.0F, 0.2F);
+                     float speed = Math.clamp(this.minecraft.player.getAbilities().getFlyingSpeed() + (float)wheelXY.y * 0.005F, 0.0F, 0.2F);
                      this.minecraft.player.getAbilities().setFlyingSpeed(speed);
                   }
                } else {
@@ -187,7 +181,7 @@ public class MouseHandler {
 
    }
 
-   public void onDrop(final long handle, final List<String> rawPaths) {
+   public void onDrop(final List<String> rawPaths) {
       this.minecraft.getFramerateLimitTracker().onInputReceived();
       List<Path> files = new ArrayList(rawPaths.size());
       int failedCount = 0;
@@ -216,6 +210,7 @@ public class MouseHandler {
          if (this.ignoreFirstMove) {
             this.xpos = xpos;
             this.ypos = ypos;
+            this.resetInputTypeAnchor();
             this.ignoreFirstMove = false;
          } else {
             if (this.minecraft.isWindowActive()) {
@@ -230,7 +225,36 @@ public class MouseHandler {
 
             this.xpos = xpos;
             this.ypos = ypos;
+            if (!this.mouseGrabbed && this.minecraft.gui.screen() != null && !this.minecraft.getLastInputType().isMouse() && this.hasMovedAwayFromInputTypeAnchor()) {
+               this.minecraft.setLastInputType(InputType.MOUSE);
+            }
+
          }
+      }
+   }
+
+   private boolean hasMovedAwayFromInputTypeAnchor() {
+      double dx = getScaledXPos(this.minecraft.getWindow(), this.xpos - this.inputTypeAnchorX);
+      double dy = getScaledYPos(this.minecraft.getWindow(), this.ypos - this.inputTypeAnchorY);
+      return Mth.lengthSquared(dx, dy) > Mth.square(7.0);
+   }
+
+   public void resetInputTypeAnchor() {
+      this.inputTypeAnchorX = this.xpos;
+      this.inputTypeAnchorY = this.ypos;
+   }
+
+   public void onInputTypeChanged(final InputType inputType) {
+      boolean hide = inputType.isKeyboard();
+      if (hide != this.cursorHidden) {
+         this.cursorHidden = hide;
+         if (hide) {
+            SDLMouse.SDL_HideCursor();
+            this.resetInputTypeAnchor();
+         } else {
+            SDLMouse.SDL_ShowCursor();
+         }
+
       }
    }
 
@@ -331,26 +355,6 @@ public class MouseHandler {
 
    }
 
-   public boolean isLeftPressed() {
-      return this.isLeftPressed;
-   }
-
-   public boolean isMiddlePressed() {
-      return this.isMiddlePressed;
-   }
-
-   public boolean isRightPressed() {
-      return this.isRightPressed;
-   }
-
-   public double xpos() {
-      return this.xpos;
-   }
-
-   public double ypos() {
-      return this.ypos;
-   }
-
    public void setIgnoreFirstMove() {
       this.ignoreFirstMove = true;
    }
@@ -362,17 +366,22 @@ public class MouseHandler {
          try {
             FloatBuffer x = stack.mallocFloat(1);
             FloatBuffer y = stack.mallocFloat(1);
-            IntBuffer windowX = stack.mallocInt(1);
-            IntBuffer windowY = stack.mallocInt(1);
-            SDLMouse.SDL_GetGlobalMouseState(x, y);
-            if (SDLVideo.SDL_GetWindowPosition(this.minecraft.getWindow().handle(), windowX, windowY)) {
-               this.xpos = (double)(x.get(0) - (float)windowX.get(0));
-               this.ypos = (double)(y.get(0) - (float)windowY.get(0));
-            } else {
+            if (this.minecraft.getWindow().isWayland()) {
                SDLMouse.SDL_GetMouseState(x, y);
-               this.xpos = (double)x.get(0);
-               this.ypos = (double)y.get(0);
+            } else {
+               IntBuffer windowX = stack.mallocInt(1);
+               IntBuffer windowY = stack.mallocInt(1);
+               SDLMouse.SDL_GetGlobalMouseState(x, y);
+               if (SDLVideo.SDL_GetWindowPosition(this.minecraft.getWindow().handle(), windowX, windowY)) {
+                  x.put(0, x.get(0) - (float)windowX.get(0));
+                  y.put(0, y.get(0) - (float)windowY.get(0));
+               } else {
+                  SDLMouse.SDL_GetMouseState(x, y);
+               }
             }
+
+            this.xpos = (double)x.get(0);
+            this.ypos = (double)y.get(0);
          } catch (Throwable var7) {
             if (stack != null) {
                try {
@@ -389,11 +398,20 @@ public class MouseHandler {
             stack.close();
          }
 
+         this.resetInputTypeAnchor();
       }
    }
 
    public boolean isMouseGrabbed() {
       return this.mouseGrabbed;
+   }
+
+   public void refreshMouseState() {
+      if (this.mouseGrabbed) {
+         Window window = this.minecraft.getWindow();
+         InputConstants.grabMouse(window, (double)window.getScreenWidth() / 2.0, (double)window.getScreenHeight() / 2.0);
+      }
+
    }
 
    public void grabMouse() {
@@ -420,6 +438,7 @@ public class MouseHandler {
          this.xpos = (double)this.minecraft.getWindow().getScreenWidth() / 2.0;
          this.ypos = (double)this.minecraft.getWindow().getScreenHeight() / 2.0;
          InputConstants.releaseMouse(this.minecraft.getWindow(), this.xpos, this.ypos);
+         this.resetInputTypeAnchor();
       }
    }
 

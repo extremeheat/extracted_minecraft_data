@@ -3,8 +3,6 @@ package net.minecraft.client;
 import com.google.common.base.MoreObjects;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Sets;
 import com.google.common.io.Files;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
@@ -31,6 +29,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,13 +48,13 @@ import net.minecraft.client.gui.screens.options.OptionsSubScreen;
 import net.minecraft.client.input.InputQuirks;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.extract.LevelExtractor;
+import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.sounds.MusicManager;
 import net.minecraft.client.sounds.SoundEngine;
 import net.minecraft.client.sounds.SoundManager;
 import net.minecraft.client.sounds.SoundPreviewHandler;
 import net.minecraft.client.tutorial.TutorialSteps;
-import net.minecraft.core.Holder;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
@@ -69,6 +68,7 @@ import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.LenientJsonParser;
 import net.minecraft.util.Mth;
@@ -107,8 +107,10 @@ public class Options {
    private final OptionInstance<Integer> framerateLimit;
    private PreferredGraphicsApi preferredGraphicsBackendFromStartup;
    private static final Component GRAPHICS_API_TOOLTIP = Component.translatable("options.graphicsApi.tooltip");
-   private static final Component GRAPHICS_API_TOOLTIP_VULKAN = Component.translatable("options.graphicsApi.tooltip.vulkan");
    private final OptionInstance<PreferredGraphicsApi> preferredGraphicsBackend;
+   private boolean preferDXGIFromStartup;
+   private static final Component PREFER_DXGI_TOOLTIP = Component.translatable("options.preferDXGIPresent.tooltip.experimental");
+   private final OptionInstance<Boolean> preferDXGIPresent;
    private boolean isApplyingGraphicsPreset;
    private final OptionInstance<GraphicsPreset> graphicsPreset;
    private static final Component INACTIVITY_FPS_LIMIT_TOOLTIP_MINIMIZED = Component.translatable("options.inactivityFpsLimit.minimized.tooltip");
@@ -122,7 +124,9 @@ public class Options {
    private final OptionInstance<Boolean> cutoutLeaves;
    private static final Component GRAPHICS_TOOLTIP_VIGNETTE = Component.translatable("options.vignette.tooltip");
    private final OptionInstance<Boolean> vignette;
-   private static final Component GRAPHICS_TOOLTIP_IMPROVED_TRANSPARENCY = Component.translatable("options.improvedTransparency.oit.tooltip");
+   private static final Component GRAPHICS_TOOLTIP_IMPROVED_FOG = Component.translatable("options.improvedFog.tooltip");
+   private final OptionInstance<Boolean> improvedFog;
+   private static final Component GRAPHICS_TOOLTIP_IMPROVED_TRANSPARENCY = Component.translatable("options.improvedTransparency.oitWithCloudsInFog.tooltip");
    private final OptionInstance<Boolean> improvedTransparency;
    private final OptionInstance<Boolean> ambientOcclusion;
    private static final Component GRAPHICS_TOOLTIP_CHUNK_FADE = Component.translatable("options.chunkFade.tooltip");
@@ -244,6 +248,7 @@ public class Options {
    public final KeyMapping keyInventory;
    public final KeyMapping keySwapOffhand;
    public final KeyMapping keyDrop;
+   public final KeyMapping keyRepeatRecipeOrTrade;
    public final KeyMapping keyUse;
    public final KeyMapping keyAttack;
    public final KeyMapping keyPickItem;
@@ -251,7 +256,7 @@ public class Options {
    public final KeyMapping keyPlayerList;
    public final KeyMapping keyCommand;
    public final KeyMapping keyFriends;
-   public final KeyMapping keySocialInteractions;
+   public final KeyMapping keyOtherPlayers;
    public final KeyMapping keyScreenshot;
    public final KeyMapping keyTogglePerspective;
    public final KeyMapping keySmoothCamera;
@@ -288,6 +293,7 @@ public class Options {
    public final KeyMapping keyDebugNetworkCharts;
    public final KeyMapping keyDebugLightmapTexture;
    public final KeyMapping keyDebugSwitchTranslucencyMode;
+   public final KeyMapping keyDebugEnvironmentAttributeOptions;
    public final KeyMapping[] debugKeys;
    public final KeyMapping[] keyMappings;
    protected Minecraft minecraft;
@@ -376,8 +382,12 @@ public class Options {
       return this.preferredGraphicsBackend;
    }
 
+   public OptionInstance<Boolean> preferDXGIPresent() {
+      return this.preferDXGIPresent;
+   }
+
    public boolean isRestartRequiredToApplyVideoSettings() {
-      return this.preferredGraphicsBackend.get() != this.preferredGraphicsBackendFromStartup;
+      return this.preferredGraphicsBackend.get() != this.preferredGraphicsBackendFromStartup || (Boolean)this.preferDXGIPresent.get() != this.preferDXGIFromStartup;
    }
 
    public void applyGraphicsPreset(final GraphicsPreset value) {
@@ -412,6 +422,10 @@ public class Options {
 
    public OptionInstance<Boolean> vignette() {
       return this.vignette;
+   }
+
+   public OptionInstance<Boolean> improvedFog() {
+      return this.improvedFog;
    }
 
    public OptionInstance<Boolean> improvedTransparency() {
@@ -854,13 +868,19 @@ public class Options {
          }
 
          tooltipLines.add(GRAPHICS_API_TOOLTIP);
-         if (value == PreferredGraphicsApi.VULKAN) {
-            tooltipLines.add(CommonComponents.EMPTY);
-            tooltipLines.add(GRAPHICS_API_TOOLTIP_VULKAN);
-         }
-
          return Tooltip.create(CommonComponents.joinLines((Collection)tooltipLines));
       }, (caption, value) -> value.caption(), new OptionInstance.Enum(List.of(PreferredGraphicsApi.values()), PreferredGraphicsApi.CODEC), PreferredGraphicsApi.CODEC, PreferredGraphicsApi.DEFAULT, OptionInstance.NO_ACTION);
+      this.preferDXGIFromStartup = false;
+      this.preferDXGIPresent = OptionInstance.createBoolean("options.preferDXGIPresent.experimental", (value) -> {
+         List<Component> tooltipLines = new ArrayList();
+         if (value != this.preferDXGIFromStartup) {
+            tooltipLines.add(TOOLTIP_NEEDS_RESTART);
+            tooltipLines.add(CommonComponents.EMPTY);
+         }
+
+         tooltipLines.add(PREFER_DXGI_TOOLTIP);
+         return Tooltip.create(CommonComponents.joinLines((Collection)tooltipLines));
+      }, false);
       this.graphicsPreset = new OptionInstance<GraphicsPreset>("options.graphics.preset", OptionInstance.cachedConstantTooltip(Component.translatable("options.graphics.preset.tooltip")), (caption, value) -> genericValueLabel(caption, Component.translatable(value.getKey())), new OptionInstance.SliderableEnum(List.of(GraphicsPreset.values()), GraphicsPreset.CODEC), GraphicsPreset.CODEC, GraphicsPreset.FANCY, this::applyGraphicsPreset);
       this.inactivityFpsLimit = new OptionInstance<InactivityFpsLimit>("options.inactivityFpsLimit", (value) -> {
          Tooltip var10000;
@@ -883,6 +903,7 @@ public class Options {
          this.setGraphicsPresetToCustom();
       });
       this.vignette = OptionInstance.createBoolean("options.vignette", OptionInstance.cachedConstantTooltip(GRAPHICS_TOOLTIP_VIGNETTE), true);
+      this.improvedFog = OptionInstance.createBoolean("options.improvedFog", OptionInstance.cachedConstantTooltip(GRAPHICS_TOOLTIP_IMPROVED_FOG), true, (var1) -> this.setGraphicsPresetToCustom());
       this.improvedTransparency = OptionInstance.createBoolean("options.improvedTransparency", OptionInstance.cachedConstantTooltip(GRAPHICS_TOOLTIP_IMPROVED_TRANSPARENCY), false, (value) -> {
          operateOnLevelExtractor(LevelExtractor::allChanged);
          this.setGraphicsPresetToCustom();
@@ -903,8 +924,8 @@ public class Options {
 
          return var10000;
       }, (caption, value) -> value.caption(), new OptionInstance.Enum(Arrays.asList(PrioritizeChunkUpdates.values()), PrioritizeChunkUpdates.LEGACY_CODEC), PrioritizeChunkUpdates.NONE, (var1) -> this.setGraphicsPresetToCustom());
-      this.resourcePacks = Lists.newArrayList();
-      this.incompatibleResourcePacks = Lists.newArrayList();
+      this.resourcePacks = new ArrayList();
+      this.incompatibleResourcePacks = new ArrayList();
       this.chatVisibility = new OptionInstance<ChatVisiblity>("options.chat.visibility", OptionInstance.noTooltip(), (caption, value) -> value.caption(), new OptionInstance.Enum(Arrays.asList(ChatVisiblity.values()), ChatVisiblity.LEGACY_CODEC), ChatVisiblity.FULL, (var0) -> {
          LocalPlayer player = Minecraft.getInstance().player;
          if (player != null) {
@@ -1005,14 +1026,14 @@ public class Options {
       this.allowServerListing = OptionInstance.createBoolean("options.allowServerListing", OptionInstance.cachedConstantTooltip(ALLOW_SERVER_LISTING_TOOLTIP), true, OptionInstance.NO_ACTION);
       this.reducedDebugInfo = OptionInstance.createBoolean("options.reducedDebugInfo", OptionInstance.noTooltip(), false, (var0) -> Minecraft.getInstance().debugEntries.rebuildCurrentList());
       this.inGameNotification = OptionInstance.createBoolean("options.inGameNotification", OptionInstance.cachedConstantTooltip(IN_GAME_NOTIFICATION_TOOLTIP), false);
-      this.sharePresence = new OptionInstance<PresenceSharing>("options.sharePresence", (value) -> Tooltip.create(value.getTooltip()), (var0, value) -> value.getTranslation(), new OptionInstance.Enum(List.of(PresenceSharing.values()), PresenceSharing.CODEC), PresenceSharing.CODEC, PresenceSharing.ALL, (var0) -> {
+      this.sharePresence = new OptionInstance<PresenceSharing>("options.sharePresence", (value) -> Tooltip.create(value.getTooltip()), (var0, value) -> value.getTranslation(), new OptionInstance.Enum(List.of(PresenceSharing.values()), PresenceSharing.CODEC, (valueSet) -> OptionInstance.ButtonFactory.iconCycleButton(valueSet, PresenceSharing::getSprites)), PresenceSharing.CODEC, PresenceSharing.ALL, (var0) -> {
       });
       this.soundSourceVolumes = Util.<SoundSource, OptionInstance<Double>>makeEnumMap(SoundSource.class, (source) -> this.createSoundSliderOptionInstance("soundCategory." + source.getName(), source));
       this.showSubtitles = OptionInstance.createBoolean("options.showSubtitles", OptionInstance.cachedConstantTooltip(CLOSED_CAPTIONS_TOOLTIP), false);
       this.directionalAudio = OptionInstance.createBoolean("options.directionalAudio", (value) -> value ? Tooltip.create(DIRECTIONAL_AUDIO_TOOLTIP_ON) : Tooltip.create(DIRECTIONAL_AUDIO_TOOLTIP_OFF), false, (var0) -> {
          SoundManager soundManager = Minecraft.getInstance().getSoundManager();
          soundManager.reload();
-         soundManager.play(SimpleSoundInstance.forUI((Holder)SoundEvents.UI_BUTTON_CLICK, 1.0F));
+         soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
       });
       this.backgroundForChatOnly = new OptionInstance<Boolean>("options.accessibility.text_background", OptionInstance.noTooltip(), (caption, value) -> value ? Component.translatable("options.accessibility.text_background.chat") : Component.translatable("options.accessibility.text_background.everywhere"), OptionInstance.BOOLEAN_VALUES, true, OptionInstance.NO_ACTION);
       this.fullscreen = OptionInstance.createBoolean("options.fullscreen", false, (value) -> {
@@ -1050,6 +1071,7 @@ public class Options {
       this.keyInventory = new KeyMapping("key.inventory", 8, KeyMapping.Category.INVENTORY);
       this.keySwapOffhand = new KeyMapping("key.swapOffhand", 9, KeyMapping.Category.INVENTORY);
       this.keyDrop = new KeyMapping("key.drop", 20, KeyMapping.Category.INVENTORY);
+      this.keyRepeatRecipeOrTrade = new KeyMapping("key.repeatRecipeOrTrade", 21, KeyMapping.Category.INVENTORY);
       InputConstants.Type var10004 = InputConstants.Type.MOUSE;
       KeyMapping.Category var7 = KeyMapping.Category.GAMEPLAY;
       OptionInstance var10007 = this.toggleUse;
@@ -1065,7 +1087,7 @@ public class Options {
       this.keyPlayerList = new KeyMapping("key.playerlist", 43, KeyMapping.Category.MULTIPLAYER);
       this.keyCommand = new KeyMapping("key.command", 56, KeyMapping.Category.MULTIPLAYER);
       this.keyFriends = new KeyMapping("key.friends", 18, KeyMapping.Category.MULTIPLAYER);
-      this.keySocialInteractions = new KeyMapping("key.socialInteractions", 19, KeyMapping.Category.MULTIPLAYER);
+      this.keyOtherPlayers = new KeyMapping("key.otherPlayers", 19, KeyMapping.Category.MULTIPLAYER);
       this.keyScreenshot = new KeyMapping("key.screenshot", 59, KeyMapping.Category.MISC);
       this.keyTogglePerspective = new KeyMapping("key.togglePerspective", 62, KeyMapping.Category.MISC);
       this.keySmoothCamera = new KeyMapping("key.smoothCamera", InputConstants.UNKNOWN.getValue(), KeyMapping.Category.MISC);
@@ -1102,8 +1124,9 @@ public class Options {
       this.keyDebugNetworkCharts = new KeyMapping("key.debug.networkCharts", InputConstants.Type.KEYBOARD, 32, KeyMapping.Category.DEBUG, 3);
       this.keyDebugLightmapTexture = new KeyMapping("key.debug.lightmapTexture", InputConstants.Type.KEYBOARD, 33, KeyMapping.Category.DEBUG, 4);
       this.keyDebugSwitchTranslucencyMode = new KeyMapping("key.debug.improvedTransparency", InputConstants.Type.KEYBOARD, 27, KeyMapping.Category.DEBUG);
-      this.debugKeys = new KeyMapping[]{this.keyDebugReloadChunk, this.keyDebugShowHitboxes, this.keyDebugClearChat, this.keyDebugCrash, this.keyDebugShowChunkBorders, this.keyDebugShowAdvancedTooltips, this.keyDebugCopyRecreateCommand, this.keyDebugSpectate, this.keyDebugSwitchGameMode, this.keyDebugDebugOptions, this.keyDebugFocusPause, this.keyDebugDumpDynamicTextures, this.keyDebugReloadResourcePacks, this.keyDebugProfiling, this.keyDebugCopyLocation, this.keyDebugDumpVersion, this.keyDebugPofilingChart, this.keyDebugFpsCharts, this.keyDebugNetworkCharts, this.keyDebugLightmapTexture, this.keyDebugSwitchTranslucencyMode};
-      this.keyMappings = (KeyMapping[])Stream.of(new KeyMapping[]{this.keyAttack, this.keyUse, this.keyUp, this.keyLeft, this.keyDown, this.keyRight, this.keyJump, this.keyShift, this.keySprint, this.keyDrop, this.keyInventory, this.keyChat, this.keyPlayerList, this.keyPickItem, this.keyCommand, this.keyFriends, this.keySocialInteractions, this.keyToggleGui, this.keyToggleSpectatorShaderEffects, this.keyScreenshot, this.keyTogglePerspective, this.keySmoothCamera, this.keyFullscreen, this.keySpectatorOutlines, this.keySpectatorHotbar, this.keySwapOffhand, this.keySaveHotbarActivator, this.keyLoadHotbarActivator, this.keyAdvancements, this.keyQuickActions, this.keyDebugOverlay, this.keyDebugModifier}, this.keyHotbarSlots, this.debugKeys).flatMap(Stream::of).toArray((x$0) -> new KeyMapping[x$0]);
+      this.keyDebugEnvironmentAttributeOptions = new KeyMapping("key.debug.environmentAttributeOptions", InputConstants.Type.KEYBOARD, 34, KeyMapping.Category.DEBUG, 5);
+      this.debugKeys = (KeyMapping[])Stream.of(this.keyDebugReloadChunk, this.keyDebugShowHitboxes, this.keyDebugClearChat, this.keyDebugCrash, this.keyDebugShowChunkBorders, this.keyDebugShowAdvancedTooltips, this.keyDebugCopyRecreateCommand, this.keyDebugSpectate, this.keyDebugSwitchGameMode, this.keyDebugDebugOptions, this.keyDebugFocusPause, this.keyDebugDumpDynamicTextures, this.keyDebugReloadResourcePacks, this.keyDebugProfiling, this.keyDebugCopyLocation, this.keyDebugDumpVersion, this.keyDebugPofilingChart, this.keyDebugFpsCharts, this.keyDebugNetworkCharts, this.keyDebugLightmapTexture, this.keyDebugSwitchTranslucencyMode, this.keyDebugEnvironmentAttributeOptions).filter((key) -> key != this.keyDebugEnvironmentAttributeOptions || SharedConstants.DEBUG_ENABLED || DevUtil.IS_RUNNING_IN_IDE).toArray((x$0) -> new KeyMapping[x$0]);
+      this.keyMappings = (KeyMapping[])Stream.of(new KeyMapping[]{this.keyAttack, this.keyUse, this.keyUp, this.keyLeft, this.keyDown, this.keyRight, this.keyJump, this.keyShift, this.keySprint, this.keyDrop, this.keyInventory, this.keyChat, this.keyPlayerList, this.keyPickItem, this.keyCommand, this.keyFriends, this.keyOtherPlayers, this.keyToggleGui, this.keyToggleSpectatorShaderEffects, this.keyScreenshot, this.keyTogglePerspective, this.keySmoothCamera, this.keyFullscreen, this.keySpectatorOutlines, this.keySpectatorHotbar, this.keySwapOffhand, this.keyRepeatRecipeOrTrade, this.keySaveHotbarActivator, this.keyLoadHotbarActivator, this.keyAdvancements, this.keyQuickActions, this.keyDebugOverlay, this.keyDebugModifier}, this.keyHotbarSlots, this.debugKeys).flatMap(Stream::of).toArray((x$0) -> new KeyMapping[x$0]);
       this.cameraType = CameraType.FIRST_PERSON;
       this.lastMpIp = "";
       this.fov = new OptionInstance<Integer>("options.fov", OptionInstance.noTooltip(), (caption, value) -> {
@@ -1170,7 +1193,7 @@ public class Options {
       }, new OptionInstance.LazyEnum(() -> Stream.concat(Stream.of(""), Minecraft.getInstance().getSoundManager().getAvailableSoundDevices().stream()).toList(), (device) -> Minecraft.getInstance().isRunning() && !isSoundDeviceDefault(device) && !Minecraft.getInstance().getSoundManager().getAvailableSoundDevices().contains(device) ? Optional.empty() : Optional.of(device), Codec.STRING), "", (var0) -> {
          SoundManager soundManager = Minecraft.getInstance().getSoundManager();
          soundManager.reload();
-         soundManager.play(SimpleSoundInstance.forUI((Holder)SoundEvents.UI_BUTTON_CLICK, 1.0F));
+         soundManager.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
       });
       this.onboardAccessibility = true;
       this.musicFrequency = new OptionInstance<MusicManager.MusicFrequency>("options.music_frequency", OptionInstance.cachedConstantTooltip(MUSIC_FREQUENCY_TOOLTIP), (caption, value) -> value.caption(), new OptionInstance.Enum(Arrays.asList(MusicManager.MusicFrequency.values()), MusicManager.MusicFrequency.CODEC), MusicManager.MusicFrequency.DEFAULT, (value) -> Minecraft.getInstance().getMusicManager().setMinutesBetweenSongs(value));
@@ -1213,6 +1236,7 @@ public class Options {
       access.process("glintSpeed", this.glintSpeed);
       access.process("glintStrength", this.glintStrength);
       access.process("preferredGraphicsBackend", this.preferredGraphicsBackend);
+      access.process("preferDXGIPresent", this.preferDXGIPresent);
       access.process("graphicsPreset", this.graphicsPreset);
       access.process("prioritizeChunkUpdates", this.prioritizeChunkUpdates);
       access.process("fullscreen", this.fullscreen);
@@ -1224,6 +1248,7 @@ public class Options {
       access.process("maxAnisotropyBit", this.maxAnisotropyBit);
       access.process("textureFiltering", this.textureFiltering);
       access.process("maxFps", this.framerateLimit);
+      access.process("improvedFog", this.improvedFog);
       access.process("improvedTransparency", this.improvedTransparency);
       access.process("inactivityFpsLimit", this.inactivityFpsLimit);
       access.process("mipmapLevels", this.mipmapLevels);
@@ -1479,6 +1504,7 @@ public class Options {
       }
 
       this.preferredGraphicsBackendFromStartup = this.preferredGraphicsBackend.get();
+      this.preferDXGIFromStartup = (Boolean)this.preferDXGIPresent.get();
    }
 
    private static boolean isTrue(final String value) {
@@ -1623,7 +1649,7 @@ public class Options {
    }
 
    public void loadSelectedResourcePacks(final PackRepository repository) {
-      Set<String> selected = Sets.newLinkedHashSet();
+      Set<String> selected = new LinkedHashSet();
       Iterator<String> iterator = this.resourcePacks.iterator();
 
       while(iterator.hasNext()) {
@@ -1660,7 +1686,7 @@ public class Options {
 
    private static List<String> readListOfStrings(final String value) {
       List<String> result = (List)GsonHelper.fromNullableJson(GSON, value, LIST_OF_STRINGS_TYPE);
-      return (List<String>)(result != null ? result : Lists.newArrayList());
+      return (List<String>)(result != null ? result : new ArrayList());
    }
 
    public File getFile() {
@@ -1697,6 +1723,31 @@ public class Options {
 
    public int getEffectiveRenderDistance() {
       return this.serverRenderDistance > 0 ? Math.min((Integer)this.renderDistance.get(), this.serverRenderDistance) : (Integer)this.renderDistance.get();
+   }
+
+   public void extractRenderState(final OptionsRenderState optionsState) {
+      optionsState.cloudRange = (Integer)this.cloudRange().get();
+      optionsState.cutoutLeaves = (Boolean)this.cutoutLeaves().get();
+      optionsState.improvedFog = (Boolean)this.improvedFog().get();
+      optionsState.improvedTransparency = (Boolean)this.improvedTransparency().get();
+      optionsState.ambientOcclusion = (Boolean)this.ambientOcclusion().get();
+      optionsState.menuBackgroundBlurriness = this.getMenuBackgroundBlurriness();
+      optionsState.panoramaSpeed = (Double)this.panoramaSpeed().get();
+      optionsState.maxAnisotropyValue = this.maxAnisotropyValue();
+      optionsState.textureFiltering = (TextureFilteringMethod)this.textureFiltering().get();
+      optionsState.bobView = (Boolean)this.bobView().get();
+      optionsState.screenEffectScale = ((Double)this.screenEffectScale().get()).floatValue();
+      optionsState.glintSpeed = (Double)this.glintSpeed().get();
+      optionsState.glintStrength = (Double)this.glintStrength().get();
+      optionsState.damageTiltStrength = (Double)this.damageTiltStrength().get();
+      optionsState.backgroundForChatOnly = (Boolean)this.backgroundForChatOnly().get();
+      optionsState.textBackgroundOpacity = ((Double)this.textBackgroundOpacity().get()).floatValue();
+      optionsState.cloudStatus = this.getCloudStatus();
+      optionsState.cameraType = this.getCameraType();
+      optionsState.renderDistance = this.getEffectiveRenderDistance();
+      optionsState.chunkSectionFadeInTime = (Double)this.chunkSectionFadeInTime().get();
+      optionsState.prioritizeChunkUpdates = (PrioritizeChunkUpdates)this.prioritizeChunkUpdates().get();
+      optionsState.fov = (Integer)this.fov().get();
    }
 
    private static Component pixelValueLabel(final Component caption, final int value) {

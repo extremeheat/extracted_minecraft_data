@@ -2,11 +2,12 @@ package net.minecraft.client.gui.components.spectator;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.spectator.SpectatorMenu;
 import net.minecraft.client.gui.spectator.SpectatorMenuItem;
 import net.minecraft.client.gui.spectator.SpectatorMenuListener;
 import net.minecraft.client.gui.spectator.categories.SpectatorPage;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
@@ -15,7 +16,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 
-public class SpectatorGui implements SpectatorMenuListener {
+public class SpectatorGui implements SpectatorMenuListener, Renderable {
    private static final Identifier HOTBAR_SPRITE = Identifier.withDefaultNamespace("hud/hotbar");
    private static final Identifier HOTBAR_SELECTION_SPRITE = Identifier.withDefaultNamespace("hud/hotbar_selection");
    private static final long FADE_OUT_DELAY = 5000L;
@@ -41,10 +42,15 @@ public class SpectatorGui implements SpectatorMenuListener {
 
    private float getHotbarAlpha() {
       long delta = this.lastSelectionTime - Util.getMillis() + 5000L;
-      return Mth.clamp((float)delta / 2000.0F, 0.0F, 1.0F);
+      return Math.clamp((float)delta / 2000.0F, 0.0F, 1.0F);
    }
 
-   public void extractHotbar(final GuiGraphicsExtractor graphics) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      this.extractHotbar(graphics);
+      this.extractAction(graphics);
+   }
+
+   private void extractHotbar(final GuiGraphicsExtractor graphics) {
       if (this.menu != null) {
          float alpha = this.getHotbarAlpha();
          if (alpha <= 0.0F) {
@@ -60,9 +66,9 @@ public class SpectatorGui implements SpectatorMenuListener {
 
    protected void extractPage(final GuiGraphicsExtractor graphics, final float alpha, final int screenCenter, final int y, final SpectatorPage page) {
       int color = ARGB.white(alpha);
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HOTBAR_SPRITE, screenCenter - 91, y, 182, 22, color);
+      graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HOTBAR_SPRITE, screenCenter - 91, y, 182, 22, color);
       if (page.getSelectedSlot() >= 0) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HOTBAR_SELECTION_SPRITE, screenCenter - 91 - 1 + page.getSelectedSlot() * 20, y - 1, 24, 23, color);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HOTBAR_SELECTION_SPRITE, screenCenter - 91 - 1 + page.getSelectedSlot() * 20, y - 1, 24, 23, color);
       }
 
       for(int slot = 0; slot < 9; ++slot) {
@@ -86,7 +92,7 @@ public class SpectatorGui implements SpectatorMenuListener {
 
    }
 
-   public void extractAction(final GuiGraphicsExtractor graphics) {
+   private void extractAction(final GuiGraphicsExtractor graphics) {
       float alpha = this.getHotbarAlpha();
       if (alpha > 0.0F && this.menu != null) {
          SpectatorMenuItem item = this.menu.getSelectedItem();

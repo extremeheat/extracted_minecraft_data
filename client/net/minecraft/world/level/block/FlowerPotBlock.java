@@ -1,6 +1,6 @@
 package net.minecraft.world.level.block;
 
-import com.google.common.collect.Maps;
+import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -31,7 +31,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class FlowerPotBlock extends Block {
-   private static final Map<Block, Block> POTTED_BY_CONTENT = Maps.newHashMap();
+   private static final Map<Block, Block> POTTED_BY_CONTENT = new HashMap();
    private static final VoxelShape SHAPE = Block.column(6.0, 0.0, 6.0);
    private final Block potted;
 
@@ -115,7 +115,7 @@ public class FlowerPotBlock extends Block {
             level.setBlockAndUpdate(pos, this.opposite(state));
             EyeblossomBlock.Type newType = EyeblossomBlock.Type.fromBoolean(isOpen).transform();
             newType.spawnTransformParticle(level, pos, random);
-            level.playSound((Entity)null, pos, newType.longSwitchSound(), SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound((Entity)null, pos, newType.longSwitchSound(), SoundSource.BLOCKS);
          }
       }
 

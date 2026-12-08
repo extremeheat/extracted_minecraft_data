@@ -61,6 +61,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.Vec3;
@@ -164,6 +165,10 @@ public class Drowned extends Zombie implements RangedAttackMob {
       return this.isInWater() ? SoundEvents.DROWNED_DEATH_WATER : SoundEvents.DROWNED_DEATH;
    }
 
+   protected @LevelEvent.Value int getFreezingConversionSound() {
+      return 1058;
+   }
+
    protected SoundEvent getStepSound() {
       return SoundEvents.DROWNED_STEP;
    }
@@ -194,6 +199,10 @@ public class Drowned extends Zombie implements RangedAttackMob {
 
    protected boolean convertsInWater() {
       return false;
+   }
+
+   protected EntityType<? extends Zombie> convertsToWhenFreezing() {
+      return EntityTypes.ZOMBIE;
    }
 
    public boolean checkSpawnObstruction(final LevelReader level) {
@@ -268,7 +277,7 @@ public class Drowned extends Zombie implements RangedAttackMob {
       double distanceToTarget = Math.sqrt(xd * xd + zd * zd);
       Level var15 = this.level();
       if (var15 instanceof ServerLevel serverLevel) {
-         Projectile.spawnProjectileUsingShoot(trident, serverLevel, tridentItemStack, xd, yd + distanceToTarget * 0.20000000298023224, zd, 1.6F, this.rangedAttackUncertainty(serverLevel));
+         Projectile.spawnProjectileUsingShoot(trident, serverLevel, tridentItemStack, xd, yd + distanceToTarget * trident.getTrajectoryCorrectionFactor(), zd, 1.6F, this.rangedAttackUncertainty(serverLevel));
       }
 
       this.playSound(SoundEvents.DROWNED_SHOOT, 1.0F, 1.0F / (this.getRandom().nextFloat() * 0.4F + 0.8F));
@@ -495,7 +504,7 @@ public class Drowned extends Zombie implements RangedAttackMob {
          LivingEntity target = ((Drowned)this.mob).getTarget();
          if (((Drowned)this.mob).wantsToSwim() && ((Drowned)this.mob).isInWater()) {
             if (target != null && target.getY() > ((Drowned)this.mob).getY() || ((Drowned)this.mob).isSearchingForLand()) {
-               ((Drowned)this.mob).setDeltaMovement(((Drowned)this.mob).getDeltaMovement().add(0.0, 0.002, 0.0));
+               ((Drowned)this.mob).addDeltaMovement(0.0, 0.002, 0.0);
             }
 
             if (this.operation != MoveControl.Operation.MOVE_TO || ((Drowned)this.mob).getNavigation().isDone()) {
@@ -514,10 +523,10 @@ public class Drowned extends Zombie implements RangedAttackMob {
             float targetSpeed = (float)(this.speedModifier * ((Drowned)this.mob).getAttributeValue(Attributes.MOVEMENT_SPEED));
             float newSpeed = Mth.lerp(0.125F, ((Drowned)this.mob).getSpeed(), targetSpeed);
             ((Drowned)this.mob).setSpeed(newSpeed);
-            ((Drowned)this.mob).setDeltaMovement(((Drowned)this.mob).getDeltaMovement().add((double)newSpeed * xd * 0.005, (double)newSpeed * yd * 0.1, (double)newSpeed * zd * 0.005));
+            ((Drowned)this.mob).addDeltaMovement((double)newSpeed * xd * 0.005, (double)newSpeed * yd * 0.1, (double)newSpeed * zd * 0.005);
          } else {
             if (!((Drowned)this.mob).onGround()) {
-               ((Drowned)this.mob).setDeltaMovement(((Drowned)this.mob).getDeltaMovement().add(0.0, -0.008, 0.0));
+               ((Drowned)this.mob).addDeltaMovement(0.0, -0.008, 0.0);
             }
 
             super.tick();

@@ -13,6 +13,7 @@ import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.TypedInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -28,16 +29,17 @@ import net.minecraft.util.Util;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.MenuProvider;
+import net.minecraft.world.damagesource.FellFromLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.InsideBlockEffectApplier;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.flag.FeatureElement;
 import net.minecraft.world.flag.FeatureFlag;
 import net.minecraft.world.flag.FeatureFlagSet;
 import net.minecraft.world.flag.FeatureFlags;
-import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -52,14 +54,16 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.NoteBlock;
 import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.properties.NoteBlockInstrument;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.material.Fluid;
@@ -86,7 +90,7 @@ public abstract class BlockBehaviour implements FeatureElement {
    protected final boolean hasCollision;
    protected final float explosionResistance;
    protected final boolean isRandomlyTicking;
-   protected final SoundType soundType;
+   protected final Optional<ResourceKey<BlockSoundSet>> blockSoundSet;
    protected final float friction;
    protected final float speedFactor;
    protected final float jumpFactor;
@@ -105,7 +109,7 @@ public abstract class BlockBehaviour implements FeatureElement {
       this.descriptionId = properties.effectiveDescriptionId();
       this.explosionResistance = properties.explosionResistance;
       this.isRandomlyTicking = properties.isRandomlyTicking;
-      this.soundType = properties.soundType;
+      this.blockSoundSet = properties.blockSoundSet;
       this.friction = properties.friction;
       this.speedFactor = properties.speedFactor;
       this.jumpFactor = properties.jumpFactor;
@@ -129,7 +133,7 @@ public abstract class BlockBehaviour implements FeatureElement {
          case LAND -> var10000 = !state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
          case WATER -> var10000 = state.getFluidState().is(FluidTags.WATER);
          case AIR -> var10000 = !state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
-         default -> var10000 = false;
+         default -> throw new MatchException((String)null, (Throwable)null);
       }
 
       return var10000;
@@ -155,7 +159,6 @@ public abstract class BlockBehaviour implements FeatureElement {
    protected void onExplosionHit(final BlockState state, final ServerLevel level, final BlockPos pos, final Explosion explosion, final BiConsumer<ItemStack, BlockPos> onHit) {
       if (!state.isAir() && explosion.getBlockInteraction() != Explosion.BlockInteraction.TRIGGER_BLOCK) {
          Block block = state.getBlock();
-         boolean doDropExperienceHack = explosion.getIndirectSourceEntity() instanceof Player;
          if (block.dropFromExplosion(explosion)) {
             BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
             LootParams.Builder params = (new LootParams.Builder(level)).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos)).withParameter(LootContextParams.TOOL, ItemStack.EMPTY).withOptionalParameter(LootContextParams.BLOCK_ENTITY, blockEntity).withOptionalParameter(LootContextParams.THIS_ENTITY, explosion.getDirectSourceEntity());
@@ -163,7 +166,8 @@ public abstract class BlockBehaviour implements FeatureElement {
                params.withParameter(LootContextParams.EXPLOSION_RADIUS, explosion.radius());
             }
 
-            state.spawnAfterBreak(level, pos, ItemStack.EMPTY, doDropExperienceHack);
+            boolean doDropExperienceHack = explosion.getIndirectSourceEntity() instanceof Player;
+            state.spawnAfterBreak(level, pos, ItemStack.EMPTY, doDropExperienceHack, explosion.getDirectSourceEntity());
             state.getDrops(params).forEach((stack) -> onHit.accept(stack, pos));
          }
 
@@ -323,7 +327,7 @@ public abstract class BlockBehaviour implements FeatureElement {
       }
    }
 
-   protected void spawnAfterBreak(final BlockState state, final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience) {
+   protected void spawnAfterBreak(final BlockState state, final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience, final @Nullable Entity breaker) {
    }
 
    protected void attack(final BlockState state, final Level level, final BlockPos pos, final Player player) {
@@ -346,6 +350,10 @@ public abstract class BlockBehaviour implements FeatureElement {
    }
 
    protected void entityInside(final BlockState state, final Level level, final BlockPos pos, final Entity entity, final InsideBlockEffectApplier effectApplier, final boolean isPrecise) {
+   }
+
+   protected FellFromLocation getFellFromLocation(final BlockState state, final Level level, final BlockPos pos, final LivingEntity mob) {
+      return FellFromLocation.OTHER_CLIMBABLE;
    }
 
    protected int getDirectSignal(final BlockState state, final BlockGetter level, final BlockPos pos, final Direction direction) {
@@ -371,8 +379,8 @@ public abstract class BlockBehaviour implements FeatureElement {
       return this.isRandomlyTicking;
    }
 
-   protected SoundType getSoundType(final BlockState state) {
-      return this.soundType;
+   protected Optional<ResourceKey<BlockSoundSet>> getSounds(final BlockState state) {
+      return this.blockSoundSet;
    }
 
    protected ItemStack getCloneItemStack(final LevelReader level, final BlockPos pos, final BlockState state, final boolean includeData) {
@@ -410,9 +418,9 @@ public abstract class BlockBehaviour implements FeatureElement {
    }
 
    public static class Properties {
-      private Function<BlockState, MapColor> mapColor = (state) -> MapColor.NONE;
+      private Function<BlockState, MapColor> mapColor = (var0) -> MapColor.NONE;
       private boolean hasCollision = true;
-      private SoundType soundType;
+      private Optional<ResourceKey<BlockSoundSet>> blockSoundSet;
       private ToIntFunction<BlockState> lightEmission;
       private float explosionResistance;
       private float destroyTime;
@@ -452,8 +460,8 @@ public abstract class BlockBehaviour implements FeatureElement {
 
       private Properties() {
          super();
-         this.soundType = SoundType.STONE;
-         this.lightEmission = (state) -> 0;
+         this.blockSoundSet = Optional.of(BlockSoundSets.STONE);
+         this.lightEmission = (var0) -> 0;
          this.friction = 0.6F;
          this.speedFactor = 1.0F;
          this.jumpFactor = 1.0F;
@@ -462,12 +470,12 @@ public abstract class BlockBehaviour implements FeatureElement {
          this.canOcclude = true;
          this.pushReaction = PushReaction.PUSH_PULL;
          this.spawnTerrainParticles = true;
-         this.instrument = NoteBlockInstrument.HARP;
-         this.isValidSpawn = (state, level, pos, entityType) -> state.isFaceSturdy(level, pos, Direction.UP) && state.getLightEmission() < 14;
+         this.instrument = NoteBlock.DEFAULT_INSTRUMENT;
+         this.isValidSpawn = (state, level, pos, var3) -> state.isFaceSturdy(level, pos, Direction.UP) && state.getLightEmission() < 14;
          this.isRedstoneConductor = BlockStateBase::isCollisionShapeFullBlock;
          this.isSuffocating = (state, level, pos) -> state.is(BlockTags.CAUSES_SUFFOCATION) && state.isCollisionShapeFullBlock(level, pos);
          this.isViewBlocking = (state, level, pos, var4) -> this.isSuffocating.test(state, level, pos);
-         this.postProcess = (state, level, pos) -> null;
+         this.postProcess = (var0, var1, var2) -> null;
          this.emissiveRendering = (var0) -> false;
          this.requiredFeatures = FeatureFlags.VANILLA_SET;
       }
@@ -501,7 +509,7 @@ public abstract class BlockBehaviour implements FeatureElement {
          copyTo.isRandomlyTicking = copyFrom.isRandomlyTicking;
          copyTo.lightEmission = copyFrom.lightEmission;
          copyTo.mapColor = copyFrom.mapColor;
-         copyTo.soundType = copyFrom.soundType;
+         copyTo.blockSoundSet = copyFrom.blockSoundSet;
          copyTo.friction = copyFrom.friction;
          copyTo.speedFactor = copyFrom.speedFactor;
          copyTo.bounceRestitution = copyFrom.bounceRestitution;
@@ -523,13 +531,8 @@ public abstract class BlockBehaviour implements FeatureElement {
          return copyTo;
       }
 
-      public Properties mapColor(final DyeColor dyeColor) {
-         this.mapColor = (state) -> dyeColor.getMapColor();
-         return this;
-      }
-
       public Properties mapColor(final MapColor mapColor) {
-         this.mapColor = (state) -> mapColor;
+         this.mapColor = (var1) -> mapColor;
          return this;
       }
 
@@ -574,8 +577,13 @@ public abstract class BlockBehaviour implements FeatureElement {
          return this;
       }
 
-      public Properties sound(final SoundType soundType) {
-         this.soundType = soundType;
+      public Properties sound(final ResourceKey<BlockSoundSet> blockSoundSet) {
+         this.blockSoundSet = Optional.of(blockSoundSet);
+         return this;
+      }
+
+      public Properties noSound() {
+         this.blockSoundSet = Optional.empty();
          return this;
       }
 
@@ -706,8 +714,8 @@ public abstract class BlockBehaviour implements FeatureElement {
    Block block = state.getBlock();
    long seed = Mth.getSeed(pos.getX(), 0, pos.getZ());
    float maxHorizontalOffset = block.getMaxHorizontalOffset();
-   double x = Mth.clamp(((double)((float)(seed & 15L) / 15.0F) - 0.5) * 0.5, (double)(-maxHorizontalOffset), (double)maxHorizontalOffset);
-   double z = Mth.clamp(((double)((float)(seed >> 8 & 15L) / 15.0F) - 0.5) * 0.5, (double)(-maxHorizontalOffset), (double)maxHorizontalOffset);
+   double x = Math.clamp(((double)((float)(seed & 15L) / 15.0F) - 0.5) * 0.5, (double)(-maxHorizontalOffset), (double)maxHorizontalOffset);
+   double z = Math.clamp(((double)((float)(seed >> 8 & 15L) / 15.0F) - 0.5) * 0.5, (double)(-maxHorizontalOffset), (double)maxHorizontalOffset);
    return new Vec3(x, 0.0, z);
 };
             case 2 -> var10001 = (state, pos) -> {
@@ -715,8 +723,8 @@ public abstract class BlockBehaviour implements FeatureElement {
    long seed = Mth.getSeed(pos.getX(), 0, pos.getZ());
    double y = ((double)((float)(seed >> 4 & 15L) / 15.0F) - 1.0) * (double)block.getMaxVerticalOffset();
    float maxHorizontalOffset = block.getMaxHorizontalOffset();
-   double x = Mth.clamp(((double)((float)(seed & 15L) / 15.0F) - 0.5) * 0.5, (double)(-maxHorizontalOffset), (double)maxHorizontalOffset);
-   double z = Mth.clamp(((double)((float)(seed >> 8 & 15L) / 15.0F) - 0.5) * 0.5, (double)(-maxHorizontalOffset), (double)maxHorizontalOffset);
+   double x = Math.clamp(((double)((float)(seed & 15L) / 15.0F) - 0.5) * 0.5, (double)(-maxHorizontalOffset), (double)maxHorizontalOffset);
+   double z = Math.clamp(((double)((float)(seed >> 8 & 15L) / 15.0F) - 0.5) * 0.5, (double)(-maxHorizontalOffset), (double)maxHorizontalOffset);
    return new Vec3(x, y, z);
 };
             default -> throw new MatchException((String)null, (Throwable)null);
@@ -1114,8 +1122,12 @@ public abstract class BlockBehaviour implements FeatureElement {
          this.getBlock().entityInside(this.asState(), level, pos, entity, effectApplier, isPrecise);
       }
 
-      public void spawnAfterBreak(final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience) {
-         this.getBlock().spawnAfterBreak(this.asState(), level, pos, tool, dropExperience);
+      public FellFromLocation getFellFromLocation(final Level level, final BlockPos pos, final LivingEntity mob) {
+         return this.getBlock().getFellFromLocation(this.asState(), level, pos, mob);
+      }
+
+      public void spawnAfterBreak(final ServerLevel level, final BlockPos pos, final ItemStack tool, final boolean dropExperience, final @Nullable Entity breaker) {
+         this.getBlock().spawnAfterBreak(this.asState(), level, pos, tool, dropExperience, breaker);
       }
 
       public List<ItemStack> getDrops(final LootParams.Builder params) {
@@ -1210,8 +1222,19 @@ public abstract class BlockBehaviour implements FeatureElement {
          return this.getBlock().getSeed(this.asState(), pos);
       }
 
-      public SoundType getSoundType() {
-         return this.getBlock().getSoundType(this.asState());
+      public Optional<ResourceKey<BlockSoundSet>> getSounds() {
+         return this.getBlock().getSounds(this.asState());
+      }
+
+      public Optional<Holder<BlockSoundSet>> getSoundsAsHolder(final LevelReader level) {
+         Optional var10000 = this.getSounds();
+         RegistryAccess var10001 = level.registryAccess();
+         Objects.requireNonNull(var10001);
+         return var10000.flatMap(var10001::get);
+      }
+
+      public BlockSoundSet getSounds(final LevelReader level) {
+         return (BlockSoundSet)this.getSoundsAsHolder(level).map(Holder::value).orElse(BlockSoundSet.EMPTY);
       }
 
       public void onProjectileHit(final Level level, final BlockState state, final BlockHitResult blockHit, final Projectile entity) {

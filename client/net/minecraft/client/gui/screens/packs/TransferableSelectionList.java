@@ -6,6 +6,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractSelectionList;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.ObjectSelectionList;
@@ -14,7 +15,6 @@ import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.Style;
@@ -111,7 +111,7 @@ public class TransferableSelectionList extends ObjectSelectionList<Entry> {
          return Component.translatable("narrator.select", this.pack.getTitle());
       }
 
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
          PackCompatibility compatibility = this.pack.getCompatibility();
          if (!compatibility.isCompatible()) {
             int x0 = this.getContentX() - 1;
@@ -121,7 +121,7 @@ public class TransferableSelectionList extends ObjectSelectionList<Entry> {
             graphics.fill(x0, y0, x1, y1, -8978432);
          }
 
-         graphics.blit(RenderPipelines.GUI_TEXTURED, this.pack.getIconTexture(), this.getContentX(), this.getContentY(), 0.0F, 0.0F, 32, 32, 32, 32);
+         graphics.blit(GuiPipeline.TEXTURED, this.pack.getIconTexture(), this.getContentX(), this.getContentY(), 0.0F, 0.0F, 32, 32, 32, 32);
          if (!this.nameWidget.getMessage().equals(this.pack.getTitle())) {
             this.nameWidget.setMessage(this.pack.getTitle());
          }
@@ -132,8 +132,8 @@ public class TransferableSelectionList extends ObjectSelectionList<Entry> {
 
          if (this.showHoverOverlay() && (hovered || this.parent.getSelected() == this && this.parent.isFocused())) {
             graphics.fill(this.getContentX(), this.getContentY(), this.getContentX() + 32, this.getContentY() + 32, -1601138544);
-            int relX = mouseX - this.getContentX();
-            int relY = mouseY - this.getContentY();
+            int relX = graphics.mouseX() - this.getContentX();
+            int relY = graphics.mouseY() - this.getContentY();
             if (!this.pack.getCompatibility().isCompatible()) {
                this.nameWidget.setMessage(TransferableSelectionList.INCOMPATIBLE_TITLE);
                this.descriptionWidget.setMessage(this.pack.getCompatibility().getDescription());
@@ -141,36 +141,36 @@ public class TransferableSelectionList extends ObjectSelectionList<Entry> {
 
             if (this.pack.canSelect()) {
                if (this.mouseOverIcon(relX, relY, 32)) {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)TransferableSelectionList.SELECT_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)TransferableSelectionList.SELECT_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                   TransferableSelectionList.this.handleCursor(graphics);
                } else {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)TransferableSelectionList.SELECT_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)TransferableSelectionList.SELECT_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                }
             } else {
                if (this.pack.canUnselect()) {
                   if (this.mouseOverLeftHalf(relX, relY, 32)) {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)TransferableSelectionList.UNSELECT_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)TransferableSelectionList.UNSELECT_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                      TransferableSelectionList.this.handleCursor(graphics);
                   } else {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)TransferableSelectionList.UNSELECT_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)TransferableSelectionList.UNSELECT_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                   }
                }
 
                if (this.pack.canMoveUp()) {
                   if (this.mouseOverTopRightQuarter(relX, relY, 32)) {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)TransferableSelectionList.MOVE_UP_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)TransferableSelectionList.MOVE_UP_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                      TransferableSelectionList.this.handleCursor(graphics);
                   } else {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)TransferableSelectionList.MOVE_UP_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)TransferableSelectionList.MOVE_UP_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                   }
                }
 
                if (this.pack.canMoveDown()) {
                   if (this.mouseOverBottomRightQuarter(relX, relY, 32)) {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)TransferableSelectionList.MOVE_DOWN_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)TransferableSelectionList.MOVE_DOWN_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                      TransferableSelectionList.this.handleCursor(graphics);
                   } else {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)TransferableSelectionList.MOVE_DOWN_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)TransferableSelectionList.MOVE_DOWN_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                   }
                }
             }
@@ -178,38 +178,42 @@ public class TransferableSelectionList extends ObjectSelectionList<Entry> {
 
          this.nameWidget.setMaxWidth(157 - (TransferableSelectionList.this.scrollable() ? 6 : 0));
          this.nameWidget.setPosition(this.getContentX() + 32 + 2, this.getContentY() + 1);
-         this.nameWidget.extractRenderState(graphics, mouseX, mouseY, a);
+         this.nameWidget.extractRenderState(graphics);
          this.descriptionWidget.setMaxWidth(157 - (TransferableSelectionList.this.scrollable() ? 6 : 0));
          this.descriptionWidget.setPosition(this.getContentX() + 32 + 2, this.getContentY() + 12);
-         this.descriptionWidget.extractRenderState(graphics, mouseX, mouseY, a);
+         this.descriptionWidget.extractRenderState(graphics);
       }
 
       public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-         if (this.showHoverOverlay()) {
-            int relX = (int)event.x() - this.getContentX();
-            int relY = (int)event.y() - this.getContentY();
-            if (this.pack.canSelect() && this.mouseOverIcon(relX, relY, 32)) {
-               this.handlePackSelection();
-               return true;
+         if (event.isLeftMouse()) {
+            if (this.showHoverOverlay()) {
+               int relX = (int)event.x() - this.getContentX();
+               int relY = (int)event.y() - this.getContentY();
+               if (this.pack.canSelect() && this.mouseOverIcon(relX, relY, 32)) {
+                  this.handlePackSelection();
+                  return true;
+               }
+
+               if (this.pack.canUnselect() && this.mouseOverLeftHalf(relX, relY, 32)) {
+                  this.pack.unselect();
+                  return true;
+               }
+
+               if (this.pack.canMoveUp() && this.mouseOverTopRightQuarter(relX, relY, 32)) {
+                  this.pack.moveUp();
+                  return true;
+               }
+
+               if (this.pack.canMoveDown() && this.mouseOverBottomRightQuarter(relX, relY, 32)) {
+                  this.pack.moveDown();
+                  return true;
+               }
             }
 
-            if (this.pack.canUnselect() && this.mouseOverLeftHalf(relX, relY, 32)) {
-               this.pack.unselect();
-               return true;
-            }
-
-            if (this.pack.canMoveUp() && this.mouseOverTopRightQuarter(relX, relY, 32)) {
-               this.pack.moveUp();
-               return true;
-            }
-
-            if (this.pack.canMoveDown() && this.mouseOverBottomRightQuarter(relX, relY, 32)) {
-               this.pack.moveDown();
-               return true;
-            }
+            return true;
+         } else {
+            return false;
          }
-
-         return super.mouseClicked(event, doubleClick);
       }
 
       public boolean keyPressed(final KeyEvent event) {
@@ -296,7 +300,7 @@ public class TransferableSelectionList extends ObjectSelectionList<Entry> {
          this.text = text;
       }
 
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
          Font var10001 = this.font;
          Component var10002 = this.text;
          int var10003 = this.getX() + this.getWidth() / 2;

@@ -20,7 +20,7 @@ public class StandingSignBlock extends SignBlock implements PlainSignBlock {
    public static final IntegerProperty ROTATION;
 
    public StandingSignBlock(final WoodType type, final BlockBehaviour.Properties properties) {
-      super(type, properties.sound(type.soundType()));
+      super(type, properties.sound(type.blockSoundSet()));
       this.registerDefaultState((BlockState)((BlockState)((BlockState)this.stateDefinition.any()).setValue(ROTATION, 8)).setValue(WATERLOGGED, false));
    }
 
@@ -29,8 +29,8 @@ public class StandingSignBlock extends SignBlock implements PlainSignBlock {
    }
 
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
-      return (BlockState)((BlockState)this.defaultBlockState().setValue(ROTATION, RotationSegment.convertToSegment(context.getRotation() + 180.0F))).setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+      FluidState replacedFluidState = context.getClickedFluidState();
+      return (BlockState)((BlockState)this.defaultBlockState().setValue(ROTATION, RotationSegment.convertToSegment(context.getRotation() + 180.0F))).setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
    }
 
    protected BlockState updateShape(final BlockState state, final LevelReader level, final ScheduledTickAccess ticks, final BlockPos pos, final Direction directionToNeighbour, final BlockPos neighbourPos, final BlockState neighbourState, final RandomSource random) {

@@ -6,12 +6,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.IntFunction;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -25,7 +25,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.util.ByIdMap;
 import net.minecraft.util.Mth;
 import net.minecraft.util.profiling.Profiler;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -54,6 +53,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.RenderShape;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
@@ -201,14 +201,14 @@ public class Sniffer extends Animal {
             this.setState(Sniffer.State.IDLING);
             break;
          case 1:
-            this.playSound(SoundEvents.SNIFFER_HAPPY, 1.0F, 1.0F);
+            this.playSound(SoundEvents.SNIFFER_HAPPY);
             this.setState(Sniffer.State.FEELING_HAPPY);
             break;
          case 2:
             this.setState(Sniffer.State.SCENTING).onScentingStart();
             break;
          case 3:
-            this.playSound(SoundEvents.SNIFFER_SNIFFING, 1.0F, 1.0F);
+            this.playSound(SoundEvents.SNIFFER_SNIFFING);
             this.setState(Sniffer.State.SNIFFING);
             break;
          case 4:
@@ -218,7 +218,7 @@ public class Sniffer extends Animal {
             this.setState(Sniffer.State.DIGGING).onDiggingStart();
             break;
          case 6:
-            this.playSound(SoundEvents.SNIFFER_DIGGING_STOP, 1.0F, 1.0F);
+            this.playSound(SoundEvents.SNIFFER_DIGGING_STOP);
             this.setState(Sniffer.State.RISING);
       }
 
@@ -266,7 +266,7 @@ public class Sniffer extends Animal {
                entity.setDefaultPickUpDelay();
                l.addFreshEntity(entity);
             });
-            this.playSound(SoundEvents.SNIFFER_DROP_SEED, 1.0F, 1.0F);
+            this.playSound(SoundEvents.SNIFFER_DROP_SEED);
             return;
          }
       }
@@ -285,7 +285,8 @@ public class Sniffer extends Animal {
             }
 
             if (this.tickCount % 10 == 0) {
-               this.level().playLocalSound(this, stateBelow.getSoundType().getHitSound(), this.getSoundSource(), 0.5F, 0.5F);
+               BlockSoundSet blockSoundSet = stateBelow.getSounds(this.level());
+               blockSoundSet.hitSound().ifPresent((hitSound) -> this.level().playLocalSound(this, (Holder)hitSound, this.getSoundSource(), 0.5F, 0.5F));
             }
          }
       }
@@ -436,8 +437,7 @@ public class Sniffer extends Animal {
       DIGGING(5),
       RISING(6);
 
-      public static final IntFunction<State> BY_ID = ByIdMap.<State>continuous(State::id, values(), ByIdMap.OutOfBoundsStrategy.ZERO);
-      public static final StreamCodec<ByteBuf, State> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, State::id);
+      public static final StreamCodec<ByteBuf, State> STREAM_CODEC = ByteBufCodecs.enumCodec(State.class, State::id);
       private final int id;
 
       private State(final int id) {

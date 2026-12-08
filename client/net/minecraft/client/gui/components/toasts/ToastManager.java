@@ -1,6 +1,6 @@
 package net.minecraft.client.gui.components.toasts;
 
-import com.google.common.collect.Queues;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Deque;
@@ -12,23 +12,24 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.MusicToastDisplayState;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.Holder;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import org.apache.commons.lang3.mutable.MutableBoolean;
 import org.jspecify.annotations.Nullable;
 
-public class ToastManager {
+public class ToastManager implements Renderable {
    private static final int SLOT_COUNT = 5;
    private static final int ALL_SLOTS_OCCUPIED = -1;
    private final Minecraft minecraft;
    private final List<ToastInstance<?>> visibleToasts = new ArrayList();
    private final BitSet occupiedSlots = new BitSet(5);
-   private final Deque<Toast> queued = Queues.newArrayDeque();
-   private final Set<SoundEvent> playedToastSounds = new HashSet();
+   private final Deque<Toast> queued = new ArrayDeque();
+   private final Set<Holder<SoundEvent>> playedToastSounds = new HashSet();
    private @Nullable ToastInstance<NowPlayingToast> nowPlayingToast;
 
    public ToastManager(final Minecraft minecraft, final Options options) {
@@ -63,7 +64,7 @@ public class ToastManager {
             } else {
                this.visibleToasts.add(new ToastInstance(toast, firstSlotIndex, occcupiedSlotCount));
                this.occupiedSlots.set(firstSlotIndex, firstSlotIndex + occcupiedSlotCount);
-               SoundEvent toastSound = toast.getSoundEvent();
+               Holder<SoundEvent> toastSound = toast.getSoundEvent();
                if (toastSound != null && this.playedToastSounds.add(toastSound)) {
                   this.minecraft.getSoundManager().play(SimpleSoundInstance.forUI(toastSound, 1.0F, 1.0F));
                }
@@ -235,7 +236,7 @@ public class ToastManager {
       }
 
       private void calculateVisiblePortion(final long now) {
-         float animationProgress = Mth.clamp((float)(now - this.animationStartTime) / 600.0F, 0.0F, 1.0F);
+         float animationProgress = Math.clamp((float)(now - this.animationStartTime) / 600.0F, 0.0F, 1.0F);
          animationProgress *= animationProgress;
          if (this.visibility == Toast.Visibility.HIDE) {
             this.visiblePortion = 1.0F - animationProgress;

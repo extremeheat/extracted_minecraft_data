@@ -27,8 +27,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import javax.annotation.CheckReturnValue;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.NbtException;
 import net.minecraft.nbt.ReportedNbtException;
@@ -44,6 +42,7 @@ import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.io.output.CountingOutputStream;
 import org.apache.commons.lang3.StringUtils;
+import org.jetbrains.annotations.CheckReturnValue;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -206,7 +205,7 @@ public class FileDownload {
       } catch (Error e) {
          throw e;
       } catch (Throwable e) {
-         LOGGER.error("Failed to download {}", url, e);
+         LOGGER.error("Failed to download file", e);
          this.error = true;
          return;
       }
@@ -296,7 +295,7 @@ public class FileDownload {
       Pattern namePattern = Pattern.compile(".*-([0-9]+)$");
       int number = 1;
 
-      for(char replacer : SharedConstants.ILLEGAL_FILE_CHARACTERS) {
+      for(char replacer : FileUtil.ILLEGAL_FILE_CHARACTERS) {
          name = name.replace(replacer, '_');
       }
 

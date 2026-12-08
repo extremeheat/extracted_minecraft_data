@@ -1,5 +1,7 @@
 package net.minecraft.world.item;
 
+import java.util.Objects;
+import java.util.Optional;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,7 +14,6 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -77,7 +78,9 @@ public class BucketItem extends Item implements DispensibleContainerItem {
                      ItemStack taken = bucketPickupBlock.pickupBlock(player, level, pos, blockState);
                      if (!taken.isEmpty()) {
                         player.awardStat(Stats.ITEM_USED.get(this));
-                        bucketPickupBlock.getPickupSound().ifPresent((soundEvent) -> player.playSound(soundEvent, 1.0F, 1.0F));
+                        Optional var10000 = bucketPickupBlock.getPickupSound();
+                        Objects.requireNonNull(player);
+                        var10000.ifPresent(player::playSound);
                         level.gameEvent(player, GameEvent.FLUID_PICKUP, pos);
                         ItemStack result = ItemUtils.createFilledResult(itemStack, player, taken);
                         if (!level.isClientSide()) {
@@ -117,22 +120,22 @@ public class BucketItem extends Item implements DispensibleContainerItem {
          boolean mayReplace;
          boolean shiftKeyDown;
          boolean var10000;
-         label101: {
+         label105: {
             blockState = level.getBlockState(pos);
             block = blockState.getBlock();
             mayReplace = blockState.canBeReplaced(this.content);
             shiftKeyDown = user != null && user.isShiftKeyDown();
             if (!mayReplace) {
-               label98: {
+               label102: {
                   if (block instanceof LiquidBlockContainer) {
                      LiquidBlockContainer container = (LiquidBlockContainer)block;
-                     if (container.canPlaceLiquid(user, level, pos, blockState, this.content)) {
-                        break label98;
+                     if (container.canPlaceLiquid(user, level, pos, blockState, this.content.defaultFluidState())) {
+                        break label102;
                      }
                   }
 
                   var10000 = false;
-                  break label101;
+                  break label105;
                }
             }
 
@@ -142,23 +145,27 @@ public class BucketItem extends Item implements DispensibleContainerItem {
          boolean placeLiquid = var10000;
          boolean canPlaceFluidInsideBlock = blockState.isAir() || placeLiquid && (!shiftKeyDown || hitResult == null);
          if (canPlaceFluidInsideBlock) {
-            if ((Boolean)level.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, pos) && this.content.is(FluidTags.WATER)) {
-               int x = pos.getX();
-               int y = pos.getY();
-               int z = pos.getZ();
-               RandomSource random = level.getRandom();
-               level.playSound(user, (BlockPos)pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (random.nextFloat() - random.nextFloat()) * 0.8F);
-               if (level instanceof ServerLevel) {
-                  ServerLevel serverLevel = (ServerLevel)level;
-                  serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, (double)x, (double)y, (double)z, 8, 1.0, 1.0, 1.0, 0.0, ClientboundLevelParticlesPacket.RandomizationType.ALTERNATIVE);
-               }
+            if ((Boolean)level.environmentAttributes().getValue(EnvironmentAttributes.WATER_EVAPORATES, pos) && this.content == Fluids.WATER) {
+               if (level.isInValidBounds(pos)) {
+                  int x = pos.getX();
+                  int y = pos.getY();
+                  int z = pos.getZ();
+                  RandomSource random = level.getRandom();
+                  level.playSound(user, (BlockPos)pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 0.5F, 2.6F + (random.nextFloat() - random.nextFloat()) * 0.8F);
+                  if (level instanceof ServerLevel) {
+                     ServerLevel serverLevel = (ServerLevel)level;
+                     serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, (double)x, (double)y, (double)z, 8, 1.0, 1.0, 1.0, 0.0, ClientboundLevelParticlesPacket.RandomizationType.ALTERNATIVE);
+                  }
 
-               return true;
+                  return true;
+               } else {
+                  return false;
+               }
             } else {
                if (block instanceof LiquidBlockContainer) {
                   LiquidBlockContainer container = (LiquidBlockContainer)block;
                   if (this.content == Fluids.WATER) {
-                     container.placeLiquid(level, pos, blockState, flowingFluid.getSource(false));
+                     container.placeLiquid(level, pos, blockState, flowingFluid.getSource());
                      this.playEmptySound(user, level, pos);
                      return true;
                   }
@@ -182,7 +189,7 @@ public class BucketItem extends Item implements DispensibleContainerItem {
    }
 
    protected void playEmptySound(final @Nullable LivingEntity user, final LevelAccessor level, final BlockPos pos) {
-      SoundEvent soundEvent = this.content.is(FluidTags.LAVA) ? SoundEvents.BUCKET_EMPTY_LAVA : SoundEvents.BUCKET_EMPTY;
+      SoundEvent soundEvent = this.content == Fluids.LAVA ? SoundEvents.BUCKET_EMPTY_LAVA : SoundEvents.BUCKET_EMPTY;
       level.playSound(user, pos, soundEvent, SoundSource.BLOCKS, 1.0F, 1.0F);
       level.gameEvent(user, (Holder)GameEvent.FLUID_PLACE, (BlockPos)pos);
    }

@@ -14,19 +14,20 @@ public class LevelTargetBundle implements PostChain.TargetBundle {
    public static final Set<Identifier> MAIN_TARGETS;
    public static final Set<Identifier> OUTLINE_TARGETS;
    public ResourceHandle<RenderTarget> main = ResourceHandle.<RenderTarget>invalid();
+   public ResourceHandle<RenderTarget> sky = ResourceHandle.<RenderTarget>invalid();
+   public ResourceHandle<RenderTarget> clouds = ResourceHandle.<RenderTarget>invalid();
    public ResourceHandle<RenderTarget> alwaysOnTopDepth = ResourceHandle.<RenderTarget>invalid();
    public ResourceHandle<RenderTarget> depthBounds = ResourceHandle.<RenderTarget>invalid();
    public ResourceHandle<RenderTarget> depthBoundsCulled = ResourceHandle.<RenderTarget>invalid();
    public final List<ResourceHandle<RenderTarget>> transmittance = new ArrayList();
    public ResourceHandle<RenderTarget> accumulate = ResourceHandle.<RenderTarget>invalid();
-   public ResourceHandle<RenderTarget> oitCloudDepth = ResourceHandle.<RenderTarget>invalid();
-   public ResourceHandle<RenderTarget> oitTerrainWithWaterPatchDepth = ResourceHandle.<RenderTarget>invalid();
+   public ResourceHandle<RenderTarget> waterMask = ResourceHandle.<RenderTarget>invalid();
    public @Nullable ResourceHandle<RenderTarget> entityOutline;
 
    public LevelTargetBundle() {
       super();
 
-      for(int i = 0; i < LevelRenderer.OIT_TRANSMITTANCE_TARGET_COUNT; ++i) {
+      for(int i = 0; i < 2; ++i) {
          this.transmittance.add(ResourceHandle.invalid());
       }
 
@@ -55,6 +56,8 @@ public class LevelTargetBundle implements PostChain.TargetBundle {
 
    public void clear() {
       this.main = ResourceHandle.<RenderTarget>invalid();
+      this.sky = ResourceHandle.<RenderTarget>invalid();
+      this.clouds = ResourceHandle.<RenderTarget>invalid();
       this.entityOutline = null;
    }
 

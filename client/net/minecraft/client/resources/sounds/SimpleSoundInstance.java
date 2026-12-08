@@ -13,16 +13,24 @@ public class SimpleSoundInstance extends AbstractSoundInstance {
       this(sound, source, volume, pitch, random, (double)pos.getX() + 0.5, (double)pos.getY() + 0.5, (double)pos.getZ() + 0.5);
    }
 
-   public static SimpleSoundInstance forUI(final SoundEvent sound, final float pitch) {
-      return forUI(sound, pitch, 0.25F);
+   public SimpleSoundInstance(final Holder<SoundEvent> sound, final SoundSource source, final float volume, final float pitch, final RandomSource random, final BlockPos pos) {
+      this(sound.value(), source, volume, pitch, random, pos);
    }
 
-   public static SimpleSoundInstance forUI(final Holder<SoundEvent> sound, final float pitch) {
-      return forUI(sound.value(), pitch);
+   public static SimpleSoundInstance forUI(final Holder<SoundEvent> sound) {
+      return forUI(sound, 1.0F, 0.25F);
    }
 
-   public static SimpleSoundInstance forUI(final SoundEvent sound, final float pitch, final float volume) {
-      return new SimpleSoundInstance(sound.location(), SoundSource.UI, volume, pitch, SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true);
+   public static SimpleSoundInstance forUI(final Holder<SoundEvent> sound, final float pitch, final float volume) {
+      return new SimpleSoundInstance(((SoundEvent)sound.value()).location(), SoundSource.UI, volume, pitch, SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true);
+   }
+
+   public static SimpleSoundInstance forPreview(final Holder<SoundEvent> sound, final SoundSource source, final float volume) {
+      return forPreview(sound.value(), source, volume);
+   }
+
+   public static SimpleSoundInstance forPreview(final SoundEvent sound, final SoundSource source, final float volume) {
+      return new SimpleSoundInstance(sound.location(), source, volume, 1.0F, SoundInstance.createUnseededRandom(), false, 0, SoundInstance.Attenuation.NONE, 0.0, 0.0, 0.0, true);
    }
 
    public static SimpleSoundInstance forMusic(final SoundEvent sound) {

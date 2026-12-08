@@ -83,6 +83,7 @@ public final class ItemTags {
    public static final TagKey<Item> SULFUR_CUBE_ARCHETYPE_HIGH_RESISTANCE;
    public static final TagKey<Item> SULFUR_CUBE_ARCHETYPE_EXPLOSIVE;
    public static final TagKey<Item> SULFUR_CUBE_ARCHETYPE_HOT;
+   public static final TagKey<Item> SULFUR_CUBE_ARCHETYPE_COLD;
    public static final TagKey<Item> SULFUR_CUBE_SWALLOWABLE;
    public static final TagKey<Item> BANNERS;
    public static final TagKey<Item> PIGLIN_REPELLENTS;
@@ -190,12 +191,15 @@ public final class ItemTags {
    public static final TagKey<Item> CAULDRON_CAN_REMOVE_DYE;
    public static final TagKey<Item> CAT_COLLAR_DYES;
    public static final TagKey<Item> WOLF_COLLAR_DYES;
+   public static final TagKey<Item> SHEEP_WOOL_DYES;
    public static final TagKey<Item> CUSHIONS;
    public static final TagKey<Item> SKELETON_PREFERRED_WEAPONS;
    public static final TagKey<Item> DROWNED_PREFERRED_WEAPONS;
+   public static final TagKey<Item> FROSTBITE_PREFERRED_WEAPONS;
    public static final TagKey<Item> PIGLIN_PREFERRED_WEAPONS;
    public static final TagKey<Item> PILLAGER_PREFERRED_WEAPONS;
    public static final TagKey<Item> WITHER_SKELETON_DISLIKED_WEAPONS;
+   public static final TagKey<Item> KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE;
    public static final TagKey<Item> SHEARABLE_FROM_COPPER_GOLEM;
    public static final TagKey<Item> METAL_NUGGETS;
    public static final TagKey<Item> DOUSES_CAMPFIRES;
@@ -312,6 +316,7 @@ public final class ItemTags {
       SULFUR_CUBE_ARCHETYPE_HIGH_RESISTANCE = bind("sulfur_cube_archetype/high_resistance");
       SULFUR_CUBE_ARCHETYPE_EXPLOSIVE = bind("sulfur_cube_archetype/explosive");
       SULFUR_CUBE_ARCHETYPE_HOT = bind("sulfur_cube_archetype/hot");
+      SULFUR_CUBE_ARCHETYPE_COLD = bind("sulfur_cube_archetype/cold");
       SULFUR_CUBE_SWALLOWABLE = bind("sulfur_cube_swallowable");
       BANNERS = bind("banners");
       PIGLIN_REPELLENTS = bind("piglin_repellents");
@@ -419,12 +424,15 @@ public final class ItemTags {
       CAULDRON_CAN_REMOVE_DYE = bind("cauldron_can_remove_dye");
       CAT_COLLAR_DYES = bind("cat_collar_dyes");
       WOLF_COLLAR_DYES = bind("wolf_collar_dyes");
+      SHEEP_WOOL_DYES = bind("sheep_wool_dyes");
       CUSHIONS = bind("cushions");
       SKELETON_PREFERRED_WEAPONS = bind("skeleton_preferred_weapons");
       DROWNED_PREFERRED_WEAPONS = bind("drowned_preferred_weapons");
+      FROSTBITE_PREFERRED_WEAPONS = bind("frostbite_preferred_weapons");
       PIGLIN_PREFERRED_WEAPONS = bind("piglin_preferred_weapons");
       PILLAGER_PREFERRED_WEAPONS = bind("pillager_preferred_weapons");
       WITHER_SKELETON_DISLIKED_WEAPONS = bind("wither_skeleton_disliked_weapons");
+      KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE = bind("knocks_back_players_even_with_zero_damage");
       SHEARABLE_FROM_COPPER_GOLEM = bind("shearable_from_copper_golem");
       METAL_NUGGETS = bind("metal_nuggets");
       DOUSES_CAMPFIRES = bind("douses_campfires");

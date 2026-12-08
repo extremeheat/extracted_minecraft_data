@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -142,15 +142,15 @@ public class ClientBundleTooltip implements ClientTooltipComponent {
       boolean hasHighlight = itemVisualOrderIndex == this.contents.getSelectedItemIndex();
       ItemStack item = ((ItemStackTemplate)shownItems.get(itemVisualOrderIndex)).create();
       if (hasHighlight) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)SLOT_HIGHLIGHT_BACK_SPRITE, drawX, drawY, 24, 24);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)SLOT_HIGHLIGHT_BACK_SPRITE, drawX, drawY, 24, 24);
       } else {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)SLOT_BACKGROUND_SPRITE, drawX, drawY, 24, 24);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)SLOT_BACKGROUND_SPRITE, drawX, drawY, 24, 24);
       }
 
       graphics.item(item, drawX + 4, drawY + 4, slotIndex);
       graphics.itemDecorations(font, item, drawX + 4, drawY + 4);
       if (hasHighlight) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)SLOT_HIGHLIGHT_FRONT_SPRITE, drawX, drawY, 24, 24);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)SLOT_HIGHLIGHT_FRONT_SPRITE, drawX, drawY, 24, 24);
       }
 
    }
@@ -167,14 +167,14 @@ public class ClientBundleTooltip implements ClientTooltipComponent {
          int textWidth = font.width(selectedItemName.getVisualOrderText());
          int centerTooltip = x + w / 2 - 12;
          ClientTooltipComponent selectedItemNameTooltip = ClientTooltipComponent.create(selectedItemName.getVisualOrderText());
-         graphics.tooltip(font, List.of(selectedItemNameTooltip), centerTooltip - textWidth / 2, y - 15, DefaultTooltipPositioner.INSTANCE, (Identifier)itemStack.get(DataComponents.TOOLTIP_STYLE), false);
+         graphics.tooltip(font, List.of(selectedItemNameTooltip), centerTooltip - textWidth / 2, y - 15, DefaultTooltipPositioner.INSTANCE, (Identifier)itemStack.get(DataComponents.TOOLTIP_STYLE), 0);
       }
 
    }
 
    private static void extractProgressbar(final int x, final int y, final Font font, final GuiGraphicsExtractor graphics, final Fraction weight) {
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)getProgressBarTexture(weight), x + 1, y, getProgressBarFill(weight), 13);
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)PROGRESSBAR_BORDER_SPRITE, x, y, 96, 13);
+      graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)getProgressBarTexture(weight), x + 1, y, getProgressBarFill(weight), 13);
+      graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)PROGRESSBAR_BORDER_SPRITE, x, y, 96, 13);
       Component progressBarFillText = getProgressBarFillText(weight);
       if (progressBarFillText != null) {
          graphics.centeredText(font, (Component)progressBarFillText, x + 48, y + 3, -1);
@@ -193,7 +193,7 @@ public class ClientBundleTooltip implements ClientTooltipComponent {
    }
 
    private static int getProgressBarFill(final Fraction weight) {
-      return Mth.clamp(Mth.mulAndTruncate(weight, 94), 0, 94);
+      return Math.clamp((long)Mth.mulAndTruncate(weight, 94), 0, 94);
    }
 
    private static Identifier getProgressBarTexture(final Fraction weight) {

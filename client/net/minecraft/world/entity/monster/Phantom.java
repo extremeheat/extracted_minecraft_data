@@ -27,8 +27,8 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.BodyRotationControl;
-import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.targeting.TargetingConditions;
 import net.minecraft.world.entity.animal.feline.Cat;
@@ -80,7 +80,7 @@ public class Phantom extends Mob implements Enemy {
    }
 
    public void setPhantomSize(final int size) {
-      this.entityData.set(ID_SIZE, Mth.clamp(size, 0, 64));
+      this.entityData.set(ID_SIZE, Math.clamp((long)size, 0, 64));
    }
 
    private void updatePhantomSizeInfo() {
@@ -123,7 +123,7 @@ public class Phantom extends Mob implements Enemy {
 
    }
 
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
    }
 
    public boolean onClimbable() {
@@ -243,7 +243,7 @@ public class Phantom extends Mob implements Enemy {
             double tzd = (double)(this.speed * Mth.sin((double)(moveAngle * 0.017453292F))) * Math.abs(tdz / sd2);
             double tyd = (double)(this.speed * Mth.sin((double)(xRotD * 0.017453292F))) * Math.abs(tdy / sd2);
             Vec3 movement = Phantom.this.getDeltaMovement();
-            Phantom.this.setDeltaMovement(movement.add((new Vec3(txd, tyd, tzd)).subtract(movement).scale(0.2)));
+            Phantom.this.addDeltaMovement((new Vec3(txd, tyd, tzd)).subtract(movement).scale(0.2));
          }
 
       }
@@ -261,7 +261,7 @@ public class Phantom extends Mob implements Enemy {
       }
    }
 
-   private static class PhantomLookControl extends LookControl {
+   private static class PhantomLookControl extends StandardLookControl {
       public PhantomLookControl(final Mob mob) {
          super(mob);
       }
@@ -405,10 +405,12 @@ public class Phantom extends Mob implements Enemy {
          if (target != null) {
             Phantom.this.moveTargetPoint = new Vec3(target.getX(), target.getY(0.5), target.getZ());
             if (Phantom.this.getBoundingBox().inflate(0.20000000298023224).intersects(target.getBoundingBox())) {
-               Phantom.this.doHurtTarget(getServerLevel(Phantom.this.level()), target);
                Phantom.this.attackPhase = Phantom.AttackPhase.CIRCLE;
-               if (!Phantom.this.isSilent()) {
-                  Phantom.this.level().levelEvent(1039, Phantom.this.blockPosition(), 0);
+               if (Phantom.this.hasLineOfSight(target)) {
+                  Phantom.this.doHurtTarget(getServerLevel(Phantom.this.level()), target);
+                  if (!Phantom.this.isSilent()) {
+                     Phantom.this.level().levelEvent(1039, Phantom.this.blockPosition(), 0);
+                  }
                }
             } else if (Phantom.this.horizontalCollision || Phantom.this.wasHurtRecently()) {
                Phantom.this.attackPhase = Phantom.AttackPhase.CIRCLE;

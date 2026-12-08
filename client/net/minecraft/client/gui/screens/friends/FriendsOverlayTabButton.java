@@ -4,28 +4,29 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.TabButton;
 import net.minecraft.client.gui.components.WidgetSprites;
 import net.minecraft.client.gui.components.tabs.Tab;
 import net.minecraft.client.gui.components.tabs.TabManager;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
 
-class FriendsOverlayTabButton extends TabButton {
-   private final WidgetSprites sprites = new WidgetSprites(Identifier.withDefaultNamespace("friends/button"), Identifier.withDefaultNamespace("friends/button_disabled"), Identifier.withDefaultNamespace("friends/button_highlighted"), Identifier.withDefaultNamespace("friends/button_highlighted"));
+public class FriendsOverlayTabButton extends TabButton {
+   private static final WidgetSprites SPRITES = new WidgetSprites(Identifier.withDefaultNamespace("friends/tab_selected"), Identifier.withDefaultNamespace("friends/tab"), Identifier.withDefaultNamespace("friends/tab_focused"), Identifier.withDefaultNamespace("friends/tab_highlighted"));
    private static final int SELECTED_OFFSET = 1;
    private static final int TEXT_MARGIN = 1;
    private static final int UNDERLINE_HEIGHT = 1;
    private static final int UNDERLINE_MARGIN_X = 4;
    private static final int UNDERLINE_MARGIN_BOTTOM = 2;
 
-   public FriendsOverlayTabButton(final TabManager tabManager, final Tab tab, final int width, final int height) {
-      super(tabManager, tab, width, height);
+   public FriendsOverlayTabButton(final TabManager tabManager, final Tab tab, final int width, final int height, final Component label) {
+      super(tabManager, tab, width, height, label);
    }
 
-   public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.sprites.get(this.isSelected(), this.isHoveredOrFocused()), this.getX(), this.getY(), this.width, this.height);
+   public void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
+      graphics.blitSprite(GuiPipeline.TEXTURED, SPRITES.get(this.isSelected(), this.isHighlighted()), this.getX(), this.getY(), this.width, this.height);
       Font font = Minecraft.getInstance().font;
       int underlineColor = this.active ? -1 : -6250336;
       if (this.isSelected()) {

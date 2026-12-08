@@ -6,13 +6,13 @@ import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.TextAlignment;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.CommonComponents;
@@ -22,7 +22,6 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.WritableBookContent;
 import net.minecraft.world.item.component.WrittenBookContent;
@@ -74,13 +73,13 @@ public class BookViewScreen extends Screen {
 
    public void setBookAccess(final BookAccess bookAccess) {
       this.bookAccess = bookAccess;
-      this.currentPage = Mth.clamp(this.currentPage, 0, bookAccess.getPageCount());
+      this.currentPage = this.getPageInRange(this.currentPage);
       this.updateButtonVisibility();
       this.cachedPage = -1;
    }
 
    public boolean setPage(final int page) {
-      int clampedPage = Mth.clamp(page, 0, this.bookAccess.getPageCount() - 1);
+      int clampedPage = this.getPageInRange(page);
       if (clampedPage != this.currentPage) {
          this.currentPage = clampedPage;
          this.updateButtonVisibility();
@@ -89,6 +88,10 @@ public class BookViewScreen extends Screen {
       } else {
          return false;
       }
+   }
+
+   private int getPageInRange(final int page) {
+      return Math.clamp((long)page, 0, Math.max(this.bookAccess.getPageCount() - 1, 0));
    }
 
    protected boolean forcePage(final int page) {
@@ -141,8 +144,8 @@ public class BookViewScreen extends Screen {
    }
 
    private void updateButtonVisibility() {
-      this.forwardButton.visible = this.currentPage < this.getNumPages() - 1;
-      this.backButton.visible = this.currentPage > 0;
+      this.forwardButton.setVisible(this.currentPage < this.getNumPages() - 1);
+      this.backButton.setVisible(this.currentPage > 0);
    }
 
    public boolean keyPressed(final KeyEvent event) {
@@ -167,8 +170,8 @@ public class BookViewScreen extends Screen {
       }
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       this.visitText(graphics.textRenderer(GuiGraphicsExtractor.HoveredTextEffects.TOOLTIP_AND_CURSOR), false);
    }
 
@@ -199,9 +202,9 @@ public class BookViewScreen extends Screen {
 
    }
 
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractBackground(graphics, mouseX, mouseY, a);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, BOOK_LOCATION, this.backgroundLeft(), this.backgroundTop(), 0.0F, 0.0F, 192, 192, 256, 256);
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
+      super.extractBackground(graphics);
+      graphics.blit(GuiPipeline.TEXTURED, BOOK_LOCATION, this.backgroundLeft(), this.backgroundTop(), 0.0F, 0.0F, 192, 192, 256, 256);
    }
 
    private int backgroundLeft() {
@@ -217,7 +220,7 @@ public class BookViewScreen extends Screen {
    }
 
    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-      if (event.button() == 1) {
+      if (event.isLeftMouse()) {
          ActiveTextCollector.ClickableStyleFinder finder = new ActiveTextCollector.ClickableStyleFinder(this.font, (int)event.x(), (int)event.y());
          this.visitText(finder, true);
          Style clickedStyle = finder.result();

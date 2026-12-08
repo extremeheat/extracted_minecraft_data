@@ -1,7 +1,5 @@
 package net.minecraft.world.level.block;
 
-import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
 import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
@@ -94,7 +92,7 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
       LevelReader level = context.getLevel();
       BlockPos pos = context.getClickedPos();
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState replacedFluidState = context.getClickedFluidState();
       BlockPos northPos = pos.north();
       BlockPos eastPos = pos.east();
       BlockPos southPos = pos.south();
@@ -109,7 +107,7 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
       boolean east = this.connectsTo(eastState, eastState.isFaceSturdy(level, eastPos, Direction.WEST), Direction.WEST);
       boolean south = this.connectsTo(southState, southState.isFaceSturdy(level, southPos, Direction.NORTH), Direction.NORTH);
       boolean west = this.connectsTo(westState, westState.isFaceSturdy(level, westPos, Direction.EAST), Direction.EAST);
-      BlockState state = (BlockState)this.defaultBlockState().setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+      BlockState state = (BlockState)this.defaultBlockState().setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
       return this.updateShape(level, state, topPos, topState, north, east, south, west);
    }
 
@@ -153,9 +151,16 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
    }
 
    private BlockState updateShape(final LevelReader level, final BlockState state, final BlockPos topPos, final BlockState topNeighbour, final boolean north, final boolean east, final boolean south, final boolean west) {
-      VoxelShape aboveShape = topNeighbour.getCollisionShape(level, topPos).getFaceShape(Direction.DOWN);
-      BlockState sidesUpdatedState = this.updateSides(state, north, east, south, west, aboveShape);
-      return (BlockState)sidesUpdatedState.setValue(UP, this.shouldRaisePost(sidesUpdatedState, topNeighbour, aboveShape));
+      VoxelShape aboveShape;
+      if (topNeighbour.is(BlockTags.WALL_SIDE_SHAPE_OVERRIDE)) {
+         aboveShape = topNeighbour.getShape(level, topPos);
+      } else {
+         aboveShape = topNeighbour.getCollisionShape(level, topPos);
+      }
+
+      VoxelShape testShape = aboveShape.getFaceShape(Direction.DOWN);
+      BlockState sidesUpdatedState = this.updateSides(state, north, east, south, west, testShape);
+      return (BlockState)sidesUpdatedState.setValue(UP, this.shouldRaisePost(sidesUpdatedState, topNeighbour, testShape));
    }
 
    private boolean shouldRaisePost(final BlockState state, final BlockState topNeighbour, final VoxelShape aboveShape) {
@@ -198,7 +203,7 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
    }
 
    protected FluidState getFluidState(final BlockState state) {
-      return (Boolean)state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return (Boolean)state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    protected boolean propagatesSkylightDown(final BlockState state) {
@@ -241,7 +246,7 @@ public class WallBlock extends Block implements SimpleWaterloggedBlock {
       NORTH = BlockStateProperties.NORTH_WALL;
       SOUTH = BlockStateProperties.SOUTH_WALL;
       WEST = BlockStateProperties.WEST_WALL;
-      PROPERTY_BY_DIRECTION = ImmutableMap.copyOf(Maps.newEnumMap(Map.of(Direction.NORTH, NORTH, Direction.EAST, EAST, Direction.SOUTH, SOUTH, Direction.WEST, WEST)));
+      PROPERTY_BY_DIRECTION = Map.of(Direction.NORTH, NORTH, Direction.EAST, EAST, Direction.SOUTH, SOUTH, Direction.WEST, WEST);
       WATERLOGGED = BlockStateProperties.WATERLOGGED;
       TEST_SHAPE_POST = Block.column(2.0, 0.0, 16.0);
       TEST_SHAPES_WALL = Shapes.rotateHorizontal(Block.boxZ(2.0, 16.0, 0.0, 9.0));

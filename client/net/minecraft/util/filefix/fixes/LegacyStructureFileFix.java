@@ -1,13 +1,12 @@
 package net.minecraft.util.filefix.fixes;
 
-import com.google.common.collect.Maps;
 import com.mojang.datafixers.schemas.Schema;
 import com.mojang.serialization.Dynamic;
 import com.mojang.serialization.OptionalDynamic;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.longs.LongArrayList;
-import it.unimi.dsi.fastutil.longs.LongList;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -18,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -46,7 +46,7 @@ import net.minecraft.world.level.chunk.storage.RegionStorageInfo;
 public class LegacyStructureFileFix extends FileFix {
    public static final int STRUCTURE_RANGE = 8;
    public static final List<String> OVERWORLD_LEGACY_STRUCTURES = List.of("Monument", "Stronghold", "Mineshaft", "Temple", "Mansion");
-   public static final Map<String, String> LEGACY_TO_CURRENT_MAP = (Map)Util.make(Maps.newHashMap(), (map) -> {
+   public static final Map<String, String> LEGACY_TO_CURRENT_MAP = (Map)Util.make(new HashMap(), (map) -> {
       map.put("Iglu", "Igloo");
       map.put("TeDP", "Desert_Pyramid");
       map.put("TeJP", "Jungle_Pyramid");
@@ -66,9 +66,9 @@ public class LegacyStructureFileFix extends FileFix {
       this.addFileContentFix((files) -> {
          List<FileAccess<SavedDataNbt>> overworldStructureData = OVERWORLD_LEGACY_STRUCTURES.stream().map((structureId) -> getLegacyStructureData(files, structureId)).toList();
          RegionStorageInfo overworldInfo = new RegionStorageInfo("overworld", OVERWORLD_KEY, "chunk");
-         List<FileAccess<SavedDataNbt>> netherStructureData = NETHER_LEGACY_STRUCTURES.stream().map((structureId) -> getLegacyStructureData(files, structureId)).toList();
+         List<FileAccess<SavedDataNbt>> netherStructureData = NETHER_LEGACY_STRUCTURES.stream().flatMap((structureId) -> Stream.of(getLegacyStructureData(files, structureId), getLegacyStructureData(files, FileRelation.OLD_NETHER, structureId))).toList();
          RegionStorageInfo netherInfo = new RegionStorageInfo("the_nether", NETHER_KEY, "chunk");
-         List<FileAccess<SavedDataNbt>> endStructureData = END_LEGACY_STRUCTURES.stream().map((structureId) -> getLegacyStructureData(files, structureId)).toList();
+         List<FileAccess<SavedDataNbt>> endStructureData = END_LEGACY_STRUCTURES.stream().flatMap((structureId) -> Stream.of(getLegacyStructureData(files, structureId), getLegacyStructureData(files, FileRelation.OLD_END, structureId))).toList();
          RegionStorageInfo endInfo = new RegionStorageInfo("the_end", END_KEY, "chunk");
          FileAccess<LevelDat> levelDat = files.<LevelDat>getFileAccess(FileResourceTypes.LEVEL_DAT, FileRelation.ORIGIN.forFile("level.dat"));
          FileAccess<ChunkNbt> overworldChunks = files.<ChunkNbt>getFileAccess(FileResourceTypes.chunk(DataFixTypes.CHUNK, overworldInfo), FileRelation.OLD_OVERWORLD.resolve(FileRelation.REGION));
@@ -128,7 +128,11 @@ public class LegacyStructureFileFix extends FileFix {
    }
 
    private static FileAccess<SavedDataNbt> getLegacyStructureData(final FileAccessProvider files, final String structureId) {
-      return files.<SavedDataNbt>getFileAccess(FileResourceTypes.savedData(References.SAVED_DATA_STRUCTURE_FEATURE_INDICES, CompressedNbt.MissingSeverity.MINOR), FileRelation.DATA.forFile(structureId + ".dat"));
+      return getLegacyStructureData(files, FileRelation.OLD_OVERWORLD, structureId);
+   }
+
+   private static FileAccess<SavedDataNbt> getLegacyStructureData(final FileAccessProvider files, final FileRelation dimension, final String structureId) {
+      return files.<SavedDataNbt>getFileAccess(FileResourceTypes.savedData(References.SAVED_DATA_STRUCTURE_FEATURE_INDICES, CompressedNbt.MissingSeverity.MINOR), dimension.resolve(FileRelation.DATA).forFile(structureId + ".dat"));
    }
 
    private static void extractLegacyStructureData(final Dynamic<Tag> structureData, final Long2ObjectMap<LegacyStructureData> extractedDataContainer) {
@@ -198,7 +202,7 @@ public class LegacyStructureFileFix extends FileFix {
       END_KEY = ResourceKey.create(Registries.DIMENSION, Identifier.withDefaultNamespace("the_end"));
    }
 
-   public static record LegacyStructureData(Map<String, Dynamic<?>> starts, Map<String, LongList> indexes) {
+   public static record LegacyStructureData(Map<String, Dynamic<?>> starts, Map<String, LongSet> indexes) {
       public LegacyStructureData() {
          this(new HashMap(), new HashMap());
       }
@@ -212,7 +216,7 @@ public class LegacyStructureFileFix extends FileFix {
       }
 
       public void addIndex(final String id, final long sourcePos) {
-         ((LongList)this.indexes.computeIfAbsent(id, (l) -> new LongArrayList())).add(sourcePos);
+         ((LongSet)this.indexes.computeIfAbsent(id, (l) -> new LongLinkedOpenHashSet())).add(sourcePos);
       }
    }
 

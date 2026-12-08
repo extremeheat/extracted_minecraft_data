@@ -27,6 +27,8 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.gui.components.AbstractCycleButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
@@ -46,7 +48,6 @@ import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.LayeredRegistryAccess;
 import net.minecraft.core.registries.Registries;
@@ -62,6 +63,7 @@ import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.packs.repository.RepositorySource;
 import net.minecraft.server.packs.repository.ServerPacksSource;
 import net.minecraft.server.permissions.LevelBasedPermissionSet;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.FileUtil;
 import net.minecraft.util.Util;
 import net.minecraft.world.Difficulty;
@@ -131,7 +133,7 @@ public class CreateWorldScreen extends Screen {
       queueLoadScreen(minecraft, PREPARING_WORLD_DATA);
       long start = Util.getMillis();
       PackRepository vanillaOnlyPackRepository = new PackRepository(new RepositorySource[]{new ServerPacksSource(minecraft.directoryValidator())});
-      WorldDataConfiguration dataConfig = SharedConstants.IS_RUNNING_IN_IDE ? new WorldDataConfiguration(new DataPackConfig(List.of("vanilla", "tests"), List.of()), FeatureFlags.DEFAULT_FLAGS) : WorldDataConfiguration.DEFAULT;
+      WorldDataConfiguration dataConfig = DevUtil.IS_RUNNING_IN_IDE ? new WorldDataConfiguration(new DataPackConfig(List.of("vanilla", "tests"), List.of()), FeatureFlags.DEFAULT_FLAGS) : WorldDataConfiguration.DEFAULT;
       WorldLoader.InitConfig loadConfig = createDefaultLoadConfig(vanillaOnlyPackRepository, dataConfig);
       CompletableFuture<WorldCreationContext> loadResult = WorldLoader.load(loadConfig, (context) -> new WorldLoader.DataLoadOutput(new DataPackReloadCookie((WorldGenSettings)worldGenSettings.apply(context), context.dataConfiguration()), context.datapackDimensions()), (resources, managers, registries, cookie) -> {
          resources.close();
@@ -176,7 +178,7 @@ public class CreateWorldScreen extends Screen {
    }
 
    protected void init() {
-      this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width).addTabs(new GameTab(), new WorldTab(), new MoreTab()).build();
+      this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width).addTab(CreateWorldScreen.GameTab.TITLE, new GameTab()).addTab(CreateWorldScreen.WorldTab.TITLE, new WorldTab()).addTab(CreateWorldScreen.MoreTab.TITLE, new MoreTab()).build();
       this.addRenderableWidget(this.tabNavigationBar);
       LinearLayout footer = (LinearLayout)this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
       footer.addChild(Button.builder(Component.translatable("selectWorld.create"), (button) -> this.onCreate()).build());
@@ -285,13 +287,13 @@ public class CreateWorldScreen extends Screen {
       this.removeTempDataPackDir();
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
+      graphics.blit(GuiPipeline.TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
    }
 
    protected void extractMenuBackground(final GuiGraphicsExtractor graphics) {
-      graphics.blit(RenderPipelines.GUI_TEXTURED, TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
+      graphics.blit(GuiPipeline.TEXTURED, TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
       this.extractMenuBackground(graphics, 0, this.layout.getHeaderHeight(), this.width, this.height);
    }
 
@@ -556,7 +558,7 @@ public class CreateWorldScreen extends Screen {
 
       private GameTab() {
          Objects.requireNonNull(CreateWorldScreen.this);
-         super(TITLE);
+         super();
          GridLayout.RowHelper helper = this.layout.rowSpacing(8).createRowHelper(1);
          LayoutSettings buttonLayoutSettings = helper.newCellSettings();
          this.nameEdit = new EditBox(CreateWorldScreen.this.font, 208, 20, Component.translatable("selectWorld.enterName"));
@@ -568,19 +570,19 @@ public class CreateWorldScreen extends Screen {
          CreateWorldScreen.this.uiState.addListener((uiState) -> this.nameEdit.setTooltip(Tooltip.create(Component.translatable("selectWorld.targetFolder", Component.literal(uiState.getTargetFolder()).withStyle(ChatFormatting.ITALIC)))));
          CreateWorldScreen.this.setInitialFocus(this.nameEdit);
          helper.addChild(CommonLayouts.labeledElement(CreateWorldScreen.this.font, this.nameEdit, CreateWorldScreen.NAME_LABEL), helper.newCellSettings().alignHorizontallyCenter());
-         CycleButton<WorldCreationUiState.SelectedGameMode> gameModeButton = (CycleButton)helper.addChild(CycleButton.builder((selectedGameMode) -> selectedGameMode.displayName, CreateWorldScreen.this.uiState.getGameMode()).withValues(WorldCreationUiState.SelectedGameMode.SURVIVAL, WorldCreationUiState.SelectedGameMode.HARDCORE, WorldCreationUiState.SelectedGameMode.CREATIVE).create(0, 0, 210, 20, CreateWorldScreen.GAME_MODEL_LABEL, (button, gameMode) -> CreateWorldScreen.this.uiState.setGameMode(gameMode)), buttonLayoutSettings);
+         CycleButton<WorldCreationUiState.SelectedGameMode> gameModeButton = (CycleButton)helper.addChild(((CycleButton.Builder)CycleButton.builder((selectedGameMode) -> selectedGameMode.displayName, CreateWorldScreen.this.uiState.getGameMode()).withValues(new WorldCreationUiState.SelectedGameMode[]{WorldCreationUiState.SelectedGameMode.SURVIVAL, WorldCreationUiState.SelectedGameMode.HARDCORE, WorldCreationUiState.SelectedGameMode.CREATIVE})).create(0, 0, 210, 20, CreateWorldScreen.GAME_MODEL_LABEL, (button, gameMode) -> CreateWorldScreen.this.uiState.setGameMode(gameMode)), buttonLayoutSettings);
          CreateWorldScreen.this.uiState.addListener((data) -> {
             gameModeButton.setValue(data.getGameMode());
             gameModeButton.active = !data.isDebug();
             gameModeButton.setTooltip(Tooltip.create(data.getGameMode().getInfo()));
          });
-         CycleButton<Difficulty> difficultyButton = (CycleButton)helper.addChild(CycleButton.builder(Difficulty::getDisplayName, CreateWorldScreen.this.uiState.getDifficulty()).withValues(Difficulty.values()).create(0, 0, 210, 20, Component.translatable("options.difficulty"), (button, value) -> CreateWorldScreen.this.uiState.setDifficulty(value)), buttonLayoutSettings);
+         CycleButton<Difficulty> difficultyButton = (CycleButton)helper.addChild(((CycleButton.Builder)CycleButton.builder(Difficulty::getDisplayName, CreateWorldScreen.this.uiState.getDifficulty()).withValues(Difficulty.values())).create(0, 0, 210, 20, Component.translatable("options.difficulty"), (button, value) -> CreateWorldScreen.this.uiState.setDifficulty(value)), buttonLayoutSettings);
          CreateWorldScreen.this.uiState.addListener((d) -> {
             difficultyButton.setValue(CreateWorldScreen.this.uiState.getDifficulty());
             difficultyButton.active = !CreateWorldScreen.this.uiState.isHardcore();
             difficultyButton.setTooltip(Tooltip.create(CreateWorldScreen.this.uiState.getDifficulty().getInfo()));
          });
-         CycleButton<Boolean> allowCommandsButton = (CycleButton)helper.addChild(CycleButton.onOffBuilder(CreateWorldScreen.this.uiState.isAllowCommands()).withTooltip((state) -> Tooltip.create(CreateWorldScreen.ALLOW_COMMANDS_INFO)).create(0, 0, 210, 20, ALLOW_COMMANDS, (b, state) -> CreateWorldScreen.this.uiState.setAllowCommands(state)));
+         CycleButton<Boolean> allowCommandsButton = (CycleButton)helper.addChild(((CycleButton.Builder)CycleButton.onOffBuilder(CreateWorldScreen.this.uiState.isAllowCommands()).withTooltip((state) -> Tooltip.create(CreateWorldScreen.ALLOW_COMMANDS_INFO))).create(0, 0, 210, 20, ALLOW_COMMANDS, (b, state) -> CreateWorldScreen.this.uiState.setAllowCommands(state)));
          CreateWorldScreen.this.uiState.addListener((d) -> {
             allowCommandsButton.setValue(CreateWorldScreen.this.uiState.isAllowCommands());
             allowCommandsButton.active = !CreateWorldScreen.this.uiState.isDebug() && !CreateWorldScreen.this.uiState.isHardcore();
@@ -606,9 +608,9 @@ public class CreateWorldScreen extends Screen {
 
       private WorldTab() {
          Objects.requireNonNull(CreateWorldScreen.this);
-         super(TITLE);
+         super();
          GridLayout.RowHelper helper = this.layout.columnSpacing(10).rowSpacing(8).createRowHelper(2);
-         CycleButton<WorldCreationUiState.WorldTypeEntry> typeButton = (CycleButton)helper.addChild(CycleButton.builder(WorldCreationUiState.WorldTypeEntry::describePreset, CreateWorldScreen.this.uiState.getWorldType()).withValues(this.createWorldTypeValueSupplier()).create(0, 0, 150, 20, Component.translatable("selectWorld.mapType"), (button, newPreset) -> CreateWorldScreen.this.uiState.setWorldType(newPreset)));
+         CycleButton<WorldCreationUiState.WorldTypeEntry> typeButton = (CycleButton)helper.addChild(((CycleButton.Builder)CycleButton.builder(WorldCreationUiState.WorldTypeEntry::describePreset, CreateWorldScreen.this.uiState.getWorldType()).withValues(this.createWorldTypeValueSupplier())).create(0, 0, 150, 20, Component.translatable("selectWorld.mapType"), (button, newPreset) -> CreateWorldScreen.this.uiState.setWorldType(newPreset)));
          typeButton.setValue(CreateWorldScreen.this.uiState.getWorldType());
          CreateWorldScreen.this.uiState.addListener((data) -> {
             WorldCreationUiState.WorldTypeEntry worldType = data.getWorldType();
@@ -664,14 +666,14 @@ public class CreateWorldScreen extends Screen {
 
       }
 
-      private CycleButton.ValueListSupplier<WorldCreationUiState.WorldTypeEntry> createWorldTypeValueSupplier() {
-         return new CycleButton.ValueListSupplier<WorldCreationUiState.WorldTypeEntry>() {
+      private AbstractCycleButton.ValueListSupplier<WorldCreationUiState.WorldTypeEntry> createWorldTypeValueSupplier() {
+         return new AbstractCycleButton.ValueListSupplier<WorldCreationUiState.WorldTypeEntry>() {
             {
                Objects.requireNonNull(WorldTab.this);
             }
 
             public List<WorldCreationUiState.WorldTypeEntry> getSelectedList() {
-               return CycleButton.DEFAULT_ALT_LIST_SELECTOR.getAsBoolean() ? CreateWorldScreen.this.uiState.getAltPresetList() : CreateWorldScreen.this.uiState.getNormalPresetList();
+               return AbstractCycleButton.DEFAULT_ALT_LIST_SELECTOR.getAsBoolean() ? CreateWorldScreen.this.uiState.getAltPresetList() : CreateWorldScreen.this.uiState.getNormalPresetList();
             }
 
             public List<WorldCreationUiState.WorldTypeEntry> getDefaultList() {
@@ -688,7 +690,7 @@ public class CreateWorldScreen extends Screen {
 
       private MoreTab() {
          Objects.requireNonNull(CreateWorldScreen.this);
-         super(TITLE);
+         super();
          GridLayout.RowHelper helper = this.layout.rowSpacing(8).createRowHelper(1);
          helper.addChild(Button.builder(GAME_RULES_LABEL, (b) -> this.openGameRulesScreen()).width(210).build());
          helper.addChild(Button.builder(CreateWorldScreen.EXPERIMENTS_LABEL, (b) -> CreateWorldScreen.this.openExperimentsScreen(CreateWorldScreen.this.uiState.getSettings().dataConfiguration())).width(210).build());

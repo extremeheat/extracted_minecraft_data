@@ -2,13 +2,13 @@ package net.minecraft.world.entity.player;
 
 import com.google.common.base.MoreObjects;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import com.google.common.math.IntMath;
 import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Either;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -70,11 +70,13 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.InterpolationHandler;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoveSimulationType;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.SlotAccess;
+import net.minecraft.world.entity.SteppedInterpolationHandler;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.equine.AbstractHorse;
@@ -119,6 +121,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.pattern.BlockInWorld;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -130,6 +133,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    public static final int MAX_HEALTH = 20;
    public static final int SLEEP_DURATION = 100;
    public static final int WAKE_UP_DURATION = 10;
+   public static final int INTERPOLATION_TICKS = 3;
    public static final int ENDER_SLOT_OFFSET = 200;
    public static final int HELD_ITEM_SLOT = 499;
    public static final int CRAFTING_SLOT_OFFSET = 500;
@@ -214,6 +218,10 @@ public abstract class Player extends Avatar implements ContainerUser {
       entityData.define(DATA_SHOULDER_PARROT_RIGHT, OptionalInt.empty());
    }
 
+   protected InterpolationHandler createInterpolationHandler() {
+      return SteppedInterpolationHandler.create(this, 3);
+   }
+
    public void tick() {
       this.noPhysics = this.isSpectator();
       if (this.isSpectator() || this.isPassenger()) {
@@ -249,8 +257,8 @@ public abstract class Player extends Avatar implements ContainerUser {
       this.updateIsUnderwater();
       super.tick();
       int maxPositionOffset = 29999999;
-      double nx = Mth.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
-      double nz = Mth.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
+      double nx = Math.clamp(this.getX(), -2.9999999E7, 2.9999999E7);
+      double nz = Math.clamp(this.getZ(), -2.9999999E7, 2.9999999E7);
       if (nx != this.getX() || nz != this.getZ()) {
          this.setPos(nx, this.getY(), nz);
       }
@@ -444,7 +452,7 @@ public abstract class Player extends Avatar implements ContainerUser {
          }
 
          List<Entity> entities = this.level().getEntities(this, pickupArea);
-         List<Entity> orbs = Lists.newArrayList();
+         List<Entity> orbs = new ArrayList();
 
          for(Entity entity : entities) {
             if (entity.is(EntityTypes.EXPERIENCE_ORB)) {
@@ -673,7 +681,14 @@ public abstract class Player extends Avatar implements ContainerUser {
                }
             }
 
-            return damage == 0.0F ? false : super.hurtServer(level, source, damage);
+            if (damage == 0.0F) {
+               ItemStack item = source.getWeaponItem();
+               if (item == null || !item.is(ItemTags.KNOCKS_BACK_PLAYERS_EVEN_WITH_ZERO_DAMAGE)) {
+                  return false;
+               }
+            }
+
+            return super.hurtServer(level, source, damage);
          }
       }
    }
@@ -784,33 +799,37 @@ public abstract class Player extends Avatar implements ContainerUser {
          return InteractionResult.PASS;
       } else {
          ItemStack itemStack = this.getItemInHand(hand);
-         ItemStack itemStackClone = itemStack.copy();
-         InteractionResult interact = entity.interact(this, hand, location);
-         if (interact.consumesAction()) {
-            if (this.hasInfiniteMaterials() && itemStack == this.getItemInHand(hand) && itemStack.getCount() < itemStackClone.getCount()) {
-               itemStack.setCount(itemStackClone.getCount());
-            }
-
-            return interact;
+         if (this.getCooldowns().isOnCooldown(itemStack)) {
+            return InteractionResult.PASS;
          } else {
-            if (!itemStack.isEmpty() && entity instanceof LivingEntity) {
-               LivingEntity livingEntity = (LivingEntity)entity;
-               if (this.hasInfiniteMaterials()) {
-                  itemStack = itemStackClone;
+            ItemStack itemStackClone = itemStack.copy();
+            InteractionResult interact = entity.interact(this, hand, location);
+            if (interact.consumesAction()) {
+               if (this.hasInfiniteMaterials() && itemStack == this.getItemInHand(hand) && itemStack.getCount() < itemStackClone.getCount()) {
+                  itemStack.setCount(itemStackClone.getCount());
                }
 
-               InteractionResult interactionResult = itemStack.interactLivingEntity(this, livingEntity, hand);
-               if (interactionResult.consumesAction()) {
-                  this.level().gameEvent(GameEvent.ENTITY_INTERACT, entity.position(), GameEvent.Context.of((Entity)this));
-                  if (itemStack.isEmpty() && !this.hasInfiniteMaterials()) {
-                     this.setItemInHand(hand, ItemStack.EMPTY);
+               return interact;
+            } else {
+               if (!itemStack.isEmpty() && entity instanceof LivingEntity) {
+                  LivingEntity livingEntity = (LivingEntity)entity;
+                  if (this.hasInfiniteMaterials()) {
+                     itemStack = itemStackClone;
                   }
 
-                  return interactionResult;
-               }
-            }
+                  InteractionResult interactionResult = itemStack.interactLivingEntity(this, livingEntity, hand);
+                  if (interactionResult.consumesAction()) {
+                     this.level().gameEvent(GameEvent.ENTITY_INTERACT, entity.position(), GameEvent.Context.of((Entity)this));
+                     if (itemStack.isEmpty() && !this.hasInfiniteMaterials()) {
+                        this.setItemInHand(hand, ItemStack.EMPTY);
+                     }
 
-            return InteractionResult.PASS;
+                     return interactionResult;
+                  }
+               }
+
+               return InteractionResult.PASS;
+            }
          }
       }
    }
@@ -940,7 +959,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    private void playServerSideSound(final SoundEvent sound) {
-      this.level().playSound((Entity)null, this.getX(), this.getY(), this.getZ(), sound, this.getSoundSource(), 1.0F, 1.0F);
+      this.level().playSound((Entity)null, this.getX(), this.getY(), this.getZ(), sound, this.getSoundSource());
    }
 
    private DamageSource createAttackSource(final ItemStack attackingItemStack) {
@@ -1053,7 +1072,8 @@ public abstract class Player extends Avatar implements ContainerUser {
          this.setSprinting(false);
       }
 
-      if (entity instanceof ServerPlayer serverPlayer) {
+      Entity var8 = entity.getControllingPassengerOrSelf();
+      if (var8 instanceof ServerPlayer serverPlayer) {
          if (entity.syncVelocity) {
             serverPlayer.connection.send(new ClientboundSetEntityMotionPacket(entity));
             entity.syncVelocity = false;
@@ -1300,7 +1320,7 @@ public abstract class Player extends Avatar implements ContainerUser {
             double multiplier = lookAngleY < -0.2 ? 0.085 : 0.06;
             if (lookAngleY <= 0.0 || this.jumping || !this.level().getFluidState(BlockPos.containing(this.getX(), this.getY() + 1.0 - 0.1, this.getZ())).isEmpty()) {
                Vec3 movement = this.getDeltaMovement();
-               this.setDeltaMovement(movement.add(0.0, (lookAngleY - movement.y) * multiplier, 0.0));
+               this.addDeltaMovement(0.0, (lookAngleY - movement.y) * multiplier, 0.0);
             }
          }
 
@@ -1361,15 +1381,15 @@ public abstract class Player extends Avatar implements ContainerUser {
       this.setSharedFlag(7, true);
    }
 
-   protected void doWaterSplashEffect() {
+   protected void onEnterFluid(final Holder<Fluid> fluid) {
       if (!this.isSpectator()) {
-         super.doWaterSplashEffect();
+         super.onEnterFluid(fluid);
       }
 
    }
 
    protected void playStepSound(final BlockPos onPos, final BlockState onState) {
-      if (this.isInWater()) {
+      if (this.isInSwimmableLiquid()) {
          this.waterSwimSound();
          this.playMuffledStepSound(onState);
       } else {
@@ -1408,7 +1428,7 @@ public abstract class Player extends Avatar implements ContainerUser {
    public void giveExperiencePoints(final int i) {
       this.increaseScore(i);
       this.experienceProgress += (float)i / (float)this.getXpNeededForNextLevel();
-      this.totalExperience = Mth.clamp(this.totalExperience + i, 0, 2147483647);
+      this.totalExperience = Math.clamp((long)(this.totalExperience + i), 0, 2147483647);
 
       while(this.experienceProgress < 0.0F) {
          float remaining = this.experienceProgress * (float)this.getXpNeededForNextLevel();
@@ -1489,10 +1509,6 @@ public abstract class Player extends Avatar implements ContainerUser {
       return this.abilities.invulnerable || canAlwaysEat || this.foodData.needsFood();
    }
 
-   public boolean isHurt() {
-      return this.getHealth() > 0.0F && this.getHealth() < this.getMaxHealth();
-   }
-
    public boolean mayBuild() {
       return this.abilities.mayBuild;
    }
@@ -1566,6 +1582,10 @@ public abstract class Player extends Avatar implements ContainerUser {
 
    public boolean isPushedByFluid() {
       return !this.abilities.flying;
+   }
+
+   public boolean isPushedByExplosions() {
+      return !this.isSpectator() && (!this.isCreative() || !this.abilities.flying) && super.isPushedByExplosions();
    }
 
    public Component getDisplayName() {
@@ -1691,11 +1711,11 @@ public abstract class Player extends Avatar implements ContainerUser {
    }
 
    public float getAttackStrengthScale(final float a) {
-      return Mth.clamp(((float)this.attackStrengthTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
+      return Math.clamp(((float)this.attackStrengthTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
    }
 
    public float getItemSwapScale(final float a) {
-      return Mth.clamp(((float)this.itemSwapTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
+      return Math.clamp(((float)this.itemSwapTicker + a) / this.getCurrentItemAttackStrengthDelay(), 0.0F, 1.0F);
    }
 
    public void resetAttackStrengthTicker() {
@@ -1710,6 +1730,10 @@ public abstract class Player extends Avatar implements ContainerUser {
 
    public void resetOnlyAttackStrengthTicker() {
       this.attackStrengthTicker = 0;
+   }
+
+   public void cancelUsingItem() {
+      this.stopUsingItem();
    }
 
    public ItemCooldowns getCooldowns() {
@@ -1877,8 +1901,18 @@ public abstract class Player extends Avatar implements ContainerUser {
       return this.abilities.flying ? false : super.onClimbable();
    }
 
-   public String debugInfo() {
-      return MoreObjects.toStringHelper(this).add("name", this.getPlainTextName()).add("id", this.getId()).add("pos", this.position()).add("mode", this.gameMode()).add("permission", printPlayerPermissions(this.permissions())).toString();
+   protected MoreObjects.ToStringHelper debugInfoBuilder(final boolean includeLevelName) {
+      Vec3 position = this.position();
+      MoreObjects.ToStringHelper result = MoreObjects.toStringHelper(this).add("name", this.getPlainTextName()).add("id", this.getId()).add("pos", String.format(Locale.ROOT, "[%.2f,%.2f,%.2f]", position.x, position.y, position.z)).add("mode", this.gameMode()).add("permission", printPlayerPermissions(this.permissions()));
+      if (includeLevelName) {
+         result.add("level", this.level());
+      }
+
+      return result;
+   }
+
+   public String debugInfo(final boolean includeLevelName) {
+      return this.debugInfoBuilder(includeLevelName).toString();
    }
 
    private static String printPlayerPermissions(final PermissionSet permissions) {

@@ -2,7 +2,6 @@ package net.minecraft.client.gui;
 
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Ordering;
-import com.mojang.blaze3d.platform.Window;
 import com.mojang.datafixers.util.Pair;
 import java.util.Collection;
 import java.util.Comparator;
@@ -21,7 +20,9 @@ import net.minecraft.client.gui.components.BossHealthOverlay;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
 import net.minecraft.client.gui.components.PlayerTabOverlay;
+import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.SubtitleOverlay;
+import net.minecraft.client.gui.components.Updatable;
 import net.minecraft.client.gui.components.debug.DebugScreenEntries;
 import net.minecraft.client.gui.components.spectator.SpectatorGui;
 import net.minecraft.client.gui.contextualbar.ContextualBar;
@@ -31,7 +32,6 @@ import net.minecraft.client.gui.contextualbar.LocatorBar;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Lightmap;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.resources.WaypointStyleManager;
@@ -86,7 +86,7 @@ import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.TeamColor;
 import org.jspecify.annotations.Nullable;
 
-public class Hud {
+public class Hud implements Renderable, Updatable {
    private static final Identifier CROSSHAIR_SPRITE = Identifier.withDefaultNamespace("hud/crosshair");
    private static final Identifier CROSSHAIR_ATTACK_INDICATOR_FULL_SPRITE = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_full");
    private static final Identifier CROSSHAIR_ATTACK_INDICATOR_BACKGROUND_SPRITE = Identifier.withDefaultNamespace("hud/crosshair_attack_indicator_background");
@@ -131,7 +131,7 @@ public class Hud {
    private static final int HEART_SEPARATION = 8;
    private static final int NUM_AIR_BUBBLES = 10;
    private static final int AIR_BUBBLE_SIZE = 9;
-   private static final int AIR_BUBBLE_SEPERATION = 8;
+   private static final int AIR_BUBBLE_SEPARATION = 8;
    private static final int AIR_BUBBLE_POPPING_DURATION = 2;
    private static final int EMPTY_AIR_BUBBLE_DELAY_DURATION = 1;
    private static final float AIR_BUBBLE_POP_SOUND_VOLUME_BASE = 0.5F;
@@ -143,7 +143,7 @@ public class Hud {
    private static final float AUTOSAVE_FADE_SPEED_FACTOR = 0.2F;
    private static final int SAVING_INDICATOR_WIDTH_PADDING_RIGHT = 5;
    private static final int SAVING_INDICATOR_HEIGHT_PADDING_BOTTOM = 5;
-   private final RandomSource random = RandomSource.create();
+   private final RandomSource healthExtractionRandom = RandomSource.create();
    private final Minecraft minecraft;
    private final ChatComponent chat;
    private final WaypointStyleManager waypointStyles = new WaypointStyleManager();
@@ -211,26 +211,36 @@ public class Hud {
       this.titleFadeOutTime = 20;
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   public void update(final DeltaTracker deltaTracker) {
+      LocalPlayer player = this.minecraft.player;
+      if (player != null && this.minecraft.options.getCameraType().isFirstPerson() && player.isScoping()) {
+         this.scopeScale = Mth.lerp(0.5F * deltaTracker.getGameTimeDeltaTicks(), this.scopeScale, 1.125F);
+      } else {
+         this.scopeScale = 0.5F;
+      }
+
+   }
+
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       this.minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden = this.isHidden;
       if (!(this.minecraft.gui.screen() instanceof LevelLoadingScreen)) {
          if (!this.isHidden) {
-            this.extractCameraOverlays(graphics, deltaTracker);
-            this.extractCrosshair(graphics, deltaTracker);
+            this.extractCameraOverlays(graphics);
+            this.extractCrosshair(graphics);
             graphics.nextStratum();
-            this.extractHotbarAndDecorations(graphics, deltaTracker);
-            this.extractEffects(graphics, deltaTracker);
-            this.extractBossOverlay(graphics, deltaTracker);
+            this.extractHotbarAndDecorations(graphics);
+            this.extractEffects(graphics);
+            this.extractBossOverlay(graphics);
          }
 
-         this.extractSleepOverlay(graphics, deltaTracker);
+         this.extractSleepOverlay(graphics);
          if (!this.isHidden) {
-            this.extractDemoOverlay(graphics, deltaTracker);
-            this.extractScoreboardSidebar(graphics, deltaTracker);
-            this.extractOverlayMessage(graphics, deltaTracker);
-            this.extractTitle(graphics, deltaTracker);
-            this.extractChat(graphics, deltaTracker);
-            this.extractTabList(graphics, deltaTracker);
+            this.extractDemoOverlay(graphics);
+            this.extractScoreboardSidebar(graphics);
+            this.extractOverlayMessage(graphics);
+            this.extractTitle(graphics);
+            this.extractChat(graphics);
+            this.tabList.extractRenderState(graphics);
             this.extractSubtitleOverlay(graphics, this.minecraft.gui.screen() == null || this.minecraft.gui.screen().isInGameUi());
          } else if (this.minecraft.gui.screen() != null && this.minecraft.gui.screen().isInGameUi()) {
             this.extractSubtitleOverlay(graphics, true);
@@ -239,7 +249,7 @@ public class Hud {
       }
    }
 
-   private void extractBossOverlay(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractBossOverlay(final GuiGraphicsExtractor graphics) {
       this.bossOverlay.extractRenderState(graphics);
    }
 
@@ -265,20 +275,16 @@ public class Hud {
 
    }
 
-   private void extractCameraOverlays(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractCameraOverlays(final GuiGraphicsExtractor graphics) {
       if ((Boolean)this.minecraft.options.vignette().get()) {
          this.extractVignette(graphics, this.minecraft.getCameraEntity());
       }
 
       LocalPlayer player = this.minecraft.player;
-      float gameTimeDeltaTicks = deltaTracker.getGameTimeDeltaTicks();
-      this.scopeScale = Mth.lerp(0.5F * gameTimeDeltaTicks, this.scopeScale, 1.125F);
       if (this.minecraft.options.getCameraType().isFirstPerson()) {
          if (player.isScoping()) {
             this.extractSpyglassOverlay(graphics, this.scopeScale);
          } else {
-            this.scopeScale = 0.5F;
-
             for(EquipmentSlot slot : EquipmentSlot.values()) {
                ItemStack item = player.getItemBySlot(slot);
                Equippable equippable = (Equippable)item.get(DataComponents.EQUIPPABLE);
@@ -293,7 +299,7 @@ public class Hud {
          this.extractTextureOverlay(graphics, POWDER_SNOW_OUTLINE_LOCATION, player.getPercentFrozen());
       }
 
-      float partialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
+      float partialTicks = graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
       float portalIntensity = Mth.lerp(partialTicks, player.oPortalEffectIntensity, player.portalEffectIntensity);
       float nauseaIntensity = player.getEffectBlendFactor(MobEffects.NAUSEA, partialTicks);
       if (portalIntensity > 0.0F) {
@@ -308,7 +314,7 @@ public class Hud {
 
    }
 
-   private void extractSleepOverlay(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractSleepOverlay(final GuiGraphicsExtractor graphics) {
       if (this.minecraft.player.getSleepTimer() > 0) {
          Profiler.get().push("sleep");
          graphics.nextStratum();
@@ -324,11 +330,11 @@ public class Hud {
       }
    }
 
-   private void extractOverlayMessage(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractOverlayMessage(final GuiGraphicsExtractor graphics) {
       Font font = this.getFont();
       if (this.overlayMessageString != null && this.overlayMessageTime > 0) {
          Profiler.get().push("overlayMessage");
-         float t = (float)this.overlayMessageTime - deltaTracker.getGameTimeDeltaPartialTick(false);
+         float t = (float)this.overlayMessageTime - graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
          int alpha = (int)(t * 255.0F / 20.0F);
          if (alpha > 255) {
             alpha = 255;
@@ -354,11 +360,11 @@ public class Hud {
       }
    }
 
-   private void extractTitle(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractTitle(final GuiGraphicsExtractor graphics) {
       if (this.title != null && this.titleTime > 0) {
          Font font = this.getFont();
          Profiler.get().push("titleAndSubtitle");
-         float t = (float)this.titleTime - deltaTracker.getGameTimeDeltaPartialTick(false);
+         float t = (float)this.titleTime - graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
          int alpha = 255;
          if (this.titleTime > this.titleFadeOutTime + this.titleStayTime) {
             float time = (float)(this.titleFadeInTime + this.titleStayTime + this.titleFadeOutTime) - t;
@@ -369,7 +375,7 @@ public class Hud {
             alpha = (int)(t * 255.0F / (float)this.titleFadeOutTime);
          }
 
-         alpha = Mth.clamp(alpha, 0, 255);
+         alpha = Math.clamp((long)alpha, 0, 255);
          if (alpha > 0) {
             graphics.nextStratum();
             graphics.pose().pushMatrix();
@@ -395,18 +401,15 @@ public class Hud {
       }
    }
 
-   private void extractChat(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractChat(final GuiGraphicsExtractor graphics) {
       if (this.minecraft.player != null && !this.chat.isChatFocused()) {
-         Window window = this.minecraft.getWindow();
-         int mouseX = Mth.floor(this.minecraft.mouseHandler.getScaledXPos(window));
-         int mouseY = Mth.floor(this.minecraft.mouseHandler.getScaledYPos(window));
          graphics.nextStratum();
-         this.chat.extractRenderState(graphics, this.getFont(), this.tickCount, mouseX, mouseY, ChatComponent.DisplayMode.BACKGROUND, false);
+         this.chat.extractRenderState(graphics, this.getFont(), this.tickCount, ChatComponent.DisplayMode.BACKGROUND, false);
       }
 
    }
 
-   private void extractScoreboardSidebar(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractScoreboardSidebar(final GuiGraphicsExtractor graphics) {
       Scoreboard scoreboard = this.minecraft.level.getScoreboard();
       Objective teamObjective = null;
       PlayerTeam playerTeam = scoreboard.getPlayersTeam(this.minecraft.player.getScoreboardName());
@@ -425,27 +428,14 @@ public class Hud {
 
    }
 
-   private void extractTabList(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
-      Scoreboard scoreboard = this.minecraft.level.getScoreboard();
-      Objective displayObjective = scoreboard.getDisplayObjective(DisplaySlot.LIST);
-      if (!this.minecraft.options.keyPlayerList.isDown() || this.minecraft.isLocalServer() && this.minecraft.player.connection.getListedOnlinePlayers().size() <= 1 && displayObjective == null) {
-         this.tabList.setVisible(false);
-      } else {
-         this.tabList.setVisible(true);
-         graphics.nextStratum();
-         this.tabList.extractRenderState(graphics, graphics.guiWidth(), scoreboard, displayObjective);
-      }
-
-   }
-
-   private void extractCrosshair(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractCrosshair(final GuiGraphicsExtractor graphics) {
       Options options = this.minecraft.options;
       if (options.getCameraType().isFirstPerson()) {
          if (this.minecraft.gameMode.getPlayerMode() != GameType.SPECTATOR || this.canRenderCrosshairForSpectator(this.minecraft.hitResult)) {
             if (!this.minecraft.debugEntries.isCurrentlyEnabled(DebugScreenEntries.THREE_DIMENSIONAL_CROSSHAIR)) {
                graphics.nextStratum();
                int size = 15;
-               graphics.blitSprite(RenderPipelines.CROSSHAIR, (Identifier)CROSSHAIR_SPRITE, (graphics.guiWidth() - 15) / 2, (graphics.guiHeight() - 15) / 2, 15, 15);
+               graphics.blitSprite(GuiPipeline.CROSSHAIR, (Identifier)CROSSHAIR_SPRITE, (graphics.guiWidth() - 15) / 2, (graphics.guiHeight() - 15) / 2, 15, 15);
                if (this.minecraft.options.attackIndicator().get() == AttackIndicatorStatus.CROSSHAIR) {
                   float attackStrengthScale = this.minecraft.player.getAttackStrengthScale(0.0F);
                   boolean renderMaxAttackIndicator = false;
@@ -459,11 +449,11 @@ public class Hud {
                   int y = graphics.guiHeight() / 2 - 7 + 16;
                   int x = graphics.guiWidth() / 2 - 8;
                   if (renderMaxAttackIndicator) {
-                     graphics.blitSprite(RenderPipelines.CROSSHAIR, (Identifier)CROSSHAIR_ATTACK_INDICATOR_FULL_SPRITE, x, y, 16, 16);
+                     graphics.blitSprite(GuiPipeline.CROSSHAIR, (Identifier)CROSSHAIR_ATTACK_INDICATOR_FULL_SPRITE, x, y, 16, 16);
                   } else if (attackStrengthScale < 1.0F) {
                      int progress = (int)(attackStrengthScale * 17.0F);
-                     graphics.blitSprite(RenderPipelines.CROSSHAIR, (Identifier)CROSSHAIR_ATTACK_INDICATOR_BACKGROUND_SPRITE, x, y, 16, 4);
-                     graphics.blitSprite(RenderPipelines.CROSSHAIR, CROSSHAIR_ATTACK_INDICATOR_PROGRESS_SPRITE, 16, 4, 0, 0, x, y, progress, 4);
+                     graphics.blitSprite(GuiPipeline.CROSSHAIR, (Identifier)CROSSHAIR_ATTACK_INDICATOR_BACKGROUND_SPRITE, x, y, 16, 4);
+                     graphics.blitSprite(GuiPipeline.CROSSHAIR, CROSSHAIR_ATTACK_INDICATOR_PROGRESS_SPRITE, 16, 4, 0, 0, x, y, progress, 4);
                   }
                }
             }
@@ -488,7 +478,7 @@ public class Hud {
       }
    }
 
-   private void extractEffects(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractEffects(final GuiGraphicsExtractor graphics) {
       Collection<MobEffectInstance> activeEffects = this.minecraft.player.getActiveEffects();
       if (!activeEffects.isEmpty() && (this.minecraft.gui.screen() == null || !this.minecraft.gui.screen().showsActiveEffects())) {
          int beneficialCount = 0;
@@ -514,18 +504,18 @@ public class Hud {
 
                float alpha = 1.0F;
                if (instance.isAmbient()) {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)EFFECT_BACKGROUND_AMBIENT_SPRITE, x, y, 24, 24);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)EFFECT_BACKGROUND_AMBIENT_SPRITE, x, y, 24, 24);
                } else {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)EFFECT_BACKGROUND_SPRITE, x, y, 24, 24);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)EFFECT_BACKGROUND_SPRITE, x, y, 24, 24);
                   if (instance.endsWithin(200)) {
                      int remainingDuration = instance.getDuration();
                      int usedSeconds = 10 - remainingDuration / 20;
-                     alpha = Mth.clamp((float)remainingDuration / 10.0F / 5.0F * 0.5F, 0.0F, 0.5F) + Mth.cos((double)((float)remainingDuration * 3.1415927F / 5.0F)) * Mth.clamp((float)usedSeconds / 10.0F * 0.25F, 0.0F, 0.25F);
-                     alpha = Mth.clamp(alpha, 0.0F, 1.0F);
+                     alpha = Math.clamp((float)remainingDuration / 10.0F / 5.0F * 0.5F, 0.0F, 0.5F) + Mth.cos((double)((float)remainingDuration * 3.1415927F / 5.0F)) * Math.clamp((float)usedSeconds / 10.0F * 0.25F, 0.0F, 0.25F);
+                     alpha = Math.clamp(alpha, 0.0F, 1.0F);
                   }
                }
 
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)getMobEffectSprite(effect), x + 3, y + 3, 18, 18, ARGB.white(alpha));
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)getMobEffectSprite(effect), x + 3, y + 3, 18, 18, ARGB.white(alpha));
             }
          }
 
@@ -536,13 +526,7 @@ public class Hud {
       return (Identifier)effect.unwrapKey().map(ResourceKey::identifier).map((id) -> id.withPrefix("mob_effect/")).orElseGet(MissingTextureAtlasSprite::getLocation);
    }
 
-   private void extractHotbarAndDecorations(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
-      if (this.minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR) {
-         this.spectatorGui.extractHotbar(graphics);
-      } else {
-         this.extractItemHotbar(graphics, deltaTracker);
-      }
-
+   private void extractHotbarAndDecorations(final GuiGraphicsExtractor graphics) {
       if (this.minecraft.gameMode.canHurtPlayer()) {
          this.extractPlayerHealth(graphics);
       }
@@ -553,21 +537,22 @@ public class Hud {
          this.contextualInfoBar = Pair.of(nextContextualInfo, (ContextualBar)((Supplier)this.contextualInfoBars.get(nextContextualInfo)).get());
       }
 
-      ((ContextualBar)this.contextualInfoBar.getSecond()).extractBackground(graphics, deltaTracker);
+      ((ContextualBar)this.contextualInfoBar.getSecond()).extractBackground(graphics);
       if (this.minecraft.gameMode.hasExperience() && this.minecraft.player.experienceLevel > 0) {
          ContextualBar.extractExperienceLevel(graphics, this.minecraft.font, this.minecraft.player.experienceLevel);
       }
 
-      ((ContextualBar)this.contextualInfoBar.getSecond()).extractRenderState(graphics, deltaTracker);
-      if (this.minecraft.gameMode.getPlayerMode() != GameType.SPECTATOR) {
+      ((ContextualBar)this.contextualInfoBar.getSecond()).extractRenderState(graphics);
+      if (this.minecraft.gameMode.getPlayerMode() == GameType.SPECTATOR) {
+         this.spectatorGui.extractRenderState(graphics);
+      } else {
+         this.extractItemHotbar(graphics);
          this.extractSelectedItemName(graphics);
-      } else if (this.minecraft.player.isSpectator()) {
-         this.spectatorGui.extractAction(graphics);
       }
 
    }
 
-   private void extractItemHotbar(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractItemHotbar(final GuiGraphicsExtractor graphics) {
       Player player = this.getCameraPlayer();
       if (player != null) {
          ItemStack offhand = player.getOffhandItem();
@@ -575,13 +560,13 @@ public class Hud {
          int screenCenter = graphics.guiWidth() / 2;
          int hotbarWidth = 182;
          int halfHotbar = 91;
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HOTBAR_SPRITE, screenCenter - 91, graphics.guiHeight() - 22, 182, 22);
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HOTBAR_SELECTION_SPRITE, screenCenter - 91 - 1 + player.getInventory().getSelectedSlot() * 20, graphics.guiHeight() - 22 - 1, 24, 23);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HOTBAR_SPRITE, screenCenter - 91, graphics.guiHeight() - 22, 182, 22);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HOTBAR_SELECTION_SPRITE, screenCenter - 91 - 1 + player.getInventory().getSelectedSlot() * 20, graphics.guiHeight() - 22 - 1, 24, 23);
          if (!offhand.isEmpty()) {
             if (offhandArm == HumanoidArm.LEFT) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HOTBAR_OFFHAND_LEFT_SPRITE, screenCenter - 91 - 29, graphics.guiHeight() - 23, 29, 24);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HOTBAR_OFFHAND_LEFT_SPRITE, screenCenter - 91 - 29, graphics.guiHeight() - 23, 29, 24);
             } else {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HOTBAR_OFFHAND_RIGHT_SPRITE, screenCenter + 91, graphics.guiHeight() - 23, 29, 24);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HOTBAR_OFFHAND_RIGHT_SPRITE, screenCenter + 91, graphics.guiHeight() - 23, 29, 24);
             }
          }
 
@@ -590,15 +575,15 @@ public class Hud {
          for(int i = 0; i < 9; ++i) {
             int x = screenCenter - 90 + i * 20 + 2;
             int y = graphics.guiHeight() - 16 - 3;
-            this.extractSlot(graphics, x, y, deltaTracker, player, player.getInventory().getItem(i), seed++);
+            this.extractSlot(graphics, x, y, player, player.getInventory().getItem(i), seed++);
          }
 
          if (!offhand.isEmpty()) {
             int y = graphics.guiHeight() - 16 - 3;
             if (offhandArm == HumanoidArm.LEFT) {
-               this.extractSlot(graphics, screenCenter - 91 - 26, y, deltaTracker, player, offhand, seed++);
+               this.extractSlot(graphics, screenCenter - 91 - 26, y, player, offhand, seed++);
             } else {
-               this.extractSlot(graphics, screenCenter + 91 + 10, y, deltaTracker, player, offhand, seed++);
+               this.extractSlot(graphics, screenCenter + 91 + 10, y, player, offhand, seed++);
             }
          }
 
@@ -612,8 +597,8 @@ public class Hud {
                }
 
                int progress = (int)(attackStrengthScale * 19.0F);
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HOTBAR_ATTACK_INDICATOR_BACKGROUND_SPRITE, x, y, 18, 18);
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR_ATTACK_INDICATOR_PROGRESS_SPRITE, 18, 18, 0, 18 - progress, x, y + 18 - progress, 18, progress);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HOTBAR_ATTACK_INDICATOR_BACKGROUND_SPRITE, x, y, 18, 18);
+               graphics.blitSprite(GuiPipeline.TEXTURED, HOTBAR_ATTACK_INDICATOR_PROGRESS_SPRITE, 18, 18, 0, 18 - progress, x, y + 18 - progress, 18, progress);
             }
          }
 
@@ -646,7 +631,7 @@ public class Hud {
 
    }
 
-   private void extractDemoOverlay(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
+   private void extractDemoOverlay(final GuiGraphicsExtractor graphics) {
       if (this.minecraft.isDemo()) {
          Profiler.get().push("demo");
          graphics.nextStratum();
@@ -775,23 +760,8 @@ public class Hud {
       if (player != null) {
          int currentHealth = Mth.ceil(player.getHealth());
          boolean blink = this.healthBlinkTime > (long)this.tickCount && (this.healthBlinkTime - (long)this.tickCount) / 3L % 2L == 1L;
-         long timeMillis = Util.getMillis();
-         if (currentHealth < this.lastHealth && player.damageCooldownTime > 0) {
-            this.lastHealthTime = timeMillis;
-            this.healthBlinkTime = (long)(this.tickCount + 20);
-         } else if (currentHealth > this.lastHealth && player.damageCooldownTime > 0) {
-            this.lastHealthTime = timeMillis;
-            this.healthBlinkTime = (long)(this.tickCount + 10);
-         }
-
-         if (timeMillis - this.lastHealthTime > 1000L) {
-            this.displayHealth = currentHealth;
-            this.lastHealthTime = timeMillis;
-         }
-
-         this.lastHealth = currentHealth;
          int oldHealth = this.displayHealth;
-         this.random.setSeed((long)(this.tickCount * 312871));
+         this.healthExtractionRandom.setSeed((long)(this.tickCount * 312871));
          int xLeft = graphics.guiWidth() / 2 - 91;
          int xRight = graphics.guiWidth() / 2 + 91;
          int yLineBase = graphics.guiHeight() - 39;
@@ -831,15 +801,15 @@ public class Hud {
          for(int i = 0; i < 10; ++i) {
             int xo = xLeft + i * 8;
             if (i * 2 + 1 < armor) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ARMOR_FULL_SPRITE, xo, yLineArmor, 9, 9);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ARMOR_FULL_SPRITE, xo, yLineArmor, 9, 9);
             }
 
             if (i * 2 + 1 == armor) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ARMOR_HALF_SPRITE, xo, yLineArmor, 9, 9);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ARMOR_HALF_SPRITE, xo, yLineArmor, 9, 9);
             }
 
             if (i * 2 + 1 > armor) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ARMOR_EMPTY_SPRITE, xo, yLineArmor, 9, 9);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ARMOR_EMPTY_SPRITE, xo, yLineArmor, 9, 9);
             }
          }
 
@@ -859,7 +829,7 @@ public class Hud {
          int xo = xLeft + column * 8;
          int yo = yLineBase - row * healthRowHeight;
          if (currentHealth + absorption <= 4) {
-            yo += this.random.nextInt(2);
+            yo += this.healthExtractionRandom.nextInt(2);
          }
 
          if (containerIndex < healthContainerCount && containerIndex == heartOffsetIndex) {
@@ -891,7 +861,7 @@ public class Hud {
    }
 
    private void extractHeart(final GuiGraphicsExtractor graphics, final HeartType type, final int xo, final int yo, final boolean isHardcore, final boolean blinks, final boolean half) {
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)type.getSprite(isHardcore, half, blinks), xo, yo, 9, 9);
+      graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)type.getSprite(isHardcore, half, blinks), xo, yo, 9, 9);
    }
 
    private void extractAirBubbles(final GuiGraphicsExtractor graphics, final Player player, final int vehicleHearts, int yLineAir, final int xRight) {
@@ -911,13 +881,13 @@ public class Hud {
          for(int airBubble = 1; airBubble <= 10; ++airBubble) {
             int airBubbleXPos = xRight - (airBubble - 1) * 8 - 9;
             if (airBubble <= fullAirBubbles) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)AIR_SPRITE, airBubbleXPos, yLineAir, 9, 9);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)AIR_SPRITE, airBubbleXPos, yLineAir, 9, 9);
             } else if (isPoppingBubble && airBubble == poppingAirBubblePosition && isUnderWater) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)AIR_POPPING_SPRITE, airBubbleXPos, yLineAir, 9, 9);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)AIR_POPPING_SPRITE, airBubbleXPos, yLineAir, 9, 9);
                this.playAirBubblePoppedSound(airBubble, player, emptyAirBubbles);
             } else if (airBubble > 10 - emptyAirBubbles) {
-               int wobbleYOffset = emptyAirBubbles == 10 && this.tickCount % 2 == 0 ? this.random.nextInt(2) : 0;
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)AIR_EMPTY_SPRITE, airBubbleXPos, yLineAir + wobbleYOffset, 9, 9);
+               int wobbleYOffset = emptyAirBubbles == 10 && this.tickCount % 2 == 0 ? this.healthExtractionRandom.nextInt(2) : 0;
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)AIR_EMPTY_SPRITE, airBubbleXPos, yLineAir + wobbleYOffset, 9, 9);
             }
          }
       }
@@ -942,7 +912,7 @@ public class Hud {
       if (this.lastBubblePopSoundPlayed != bubble) {
          float soundVolume = 0.5F + 0.1F * (float)Math.max(0, emptyAirBubbles - 3 + 1);
          float soundPitch = 1.0F + 0.1F * (float)Math.max(0, emptyAirBubbles - 5 + 1);
-         player.playSound(SoundEvents.BUBBLE_POP, soundVolume, soundPitch);
+         player.playSound(SoundEvents.HUD_BUBBLE_POP, soundVolume, soundPitch);
          this.lastBubblePopSoundPlayed = bubble;
       }
 
@@ -968,17 +938,17 @@ public class Hud {
          }
 
          if (player.getFoodData().getSaturationLevel() <= 0.0F && this.tickCount % (food * 3 + 1) == 0) {
-            yo = yLineBase + (this.random.nextInt(3) - 1);
+            yo = yLineBase + (this.healthExtractionRandom.nextInt(3) - 1);
          }
 
          int xo = xRight - i * 8 - 9;
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)empty, xo, yo, 9, 9);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)empty, xo, yo, 9, 9);
          if (i * 2 + 1 < food) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)full, xo, yo, 9, 9);
+            graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)full, xo, yo, 9, 9);
          }
 
          if (i * 2 + 1 == food) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)half, xo, yo, 9, 9);
+            graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)half, xo, yo, 9, 9);
          }
       }
 
@@ -1001,13 +971,13 @@ public class Hud {
 
                for(int i = 0; i < rowHearts; ++i) {
                   int xo = xRight - i * 8 - 9;
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HEART_VEHICLE_CONTAINER_SPRITE, xo, yo, 9, 9);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HEART_VEHICLE_CONTAINER_SPRITE, xo, yo, 9, 9);
                   if (i * 2 + 1 + baseHealth < currentHealth) {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HEART_VEHICLE_FULL_SPRITE, xo, yo, 9, 9);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HEART_VEHICLE_FULL_SPRITE, xo, yo, 9, 9);
                   }
 
                   if (i * 2 + 1 + baseHealth == currentHealth) {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HEART_VEHICLE_HALF_SPRITE, xo, yo, 9, 9);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HEART_VEHICLE_HALF_SPRITE, xo, yo, 9, 9);
                   }
                }
 
@@ -1020,7 +990,7 @@ public class Hud {
 
    private void extractTextureOverlay(final GuiGraphicsExtractor graphics, final Identifier texture, final float alpha) {
       int color = ARGB.white(alpha);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, texture, 0, 0, 0.0F, 0.0F, graphics.guiWidth(), graphics.guiHeight(), graphics.guiWidth(), graphics.guiHeight(), color);
+      graphics.blit(GuiPipeline.TEXTURED, texture, 0, 0, 0.0F, 0.0F, graphics.guiWidth(), graphics.guiHeight(), graphics.guiWidth(), graphics.guiHeight(), color);
    }
 
    private void extractSpyglassOverlay(final GuiGraphicsExtractor graphics, final float scale) {
@@ -1032,17 +1002,17 @@ public class Hud {
       int top = (graphics.guiHeight() - height) / 2;
       int right = left + width;
       int bottom = top + height;
-      graphics.blit(RenderPipelines.GUI_TEXTURED, SPYGLASS_SCOPE_LOCATION, left, top, 0.0F, 0.0F, width, height, width, height);
-      graphics.fill(RenderPipelines.GUI, 0, bottom, graphics.guiWidth(), graphics.guiHeight(), -16777216);
-      graphics.fill(RenderPipelines.GUI, 0, 0, graphics.guiWidth(), top, -16777216);
-      graphics.fill(RenderPipelines.GUI, 0, top, left, bottom, -16777216);
-      graphics.fill(RenderPipelines.GUI, right, top, graphics.guiWidth(), bottom, -16777216);
+      graphics.blit(GuiPipeline.TEXTURED, SPYGLASS_SCOPE_LOCATION, left, top, 0.0F, 0.0F, width, height, width, height);
+      graphics.fill(GuiPipeline.DEFAULT, 0, bottom, graphics.guiWidth(), graphics.guiHeight(), -16777216);
+      graphics.fill(GuiPipeline.DEFAULT, 0, 0, graphics.guiWidth(), top, -16777216);
+      graphics.fill(GuiPipeline.DEFAULT, 0, top, left, bottom, -16777216);
+      graphics.fill(GuiPipeline.DEFAULT, right, top, graphics.guiWidth(), bottom, -16777216);
    }
 
    private void updateVignetteBrightness(final Entity camera) {
       BlockPos blockPos = BlockPos.containing(camera.getX(), camera.getEyeY(), camera.getZ());
       float levelBrightness = Lightmap.getBrightness(camera.level().dimensionType(), camera.level().getMaxLocalRawBrightness(blockPos));
-      float brightness = Mth.clamp(1.0F - levelBrightness, 0.0F, 1.0F);
+      float brightness = Math.clamp(1.0F - levelBrightness, 0.0F, 1.0F);
       this.vignetteBrightness += (brightness - this.vignetteBrightness) * 0.01F;
    }
 
@@ -1058,10 +1028,10 @@ public class Hud {
          }
       }
 
-      float brightness = Mth.clamp(this.vignetteBrightness, 0.0F, 1.0F);
+      float brightness = Math.clamp(this.vignetteBrightness, 0.0F, 1.0F);
       int color;
       if (borderWarningStrength > 0.0F) {
-         borderWarningStrength = Mth.clamp(borderWarningStrength, 0.0F, 1.0F);
+         borderWarningStrength = Math.clamp(borderWarningStrength, 0.0F, 1.0F);
          float red = brightness * (1.0F - borderWarningStrength);
          float greenBlue = brightness + (1.0F - brightness) * borderWarningStrength;
          color = ARGB.colorFromFloat(1.0F, red, greenBlue, greenBlue);
@@ -1069,7 +1039,7 @@ public class Hud {
          color = ARGB.colorFromFloat(1.0F, brightness, brightness, brightness);
       }
 
-      graphics.blit(RenderPipelines.VIGNETTE, VIGNETTE_LOCATION, 0, 0, 0.0F, 0.0F, graphics.guiWidth(), graphics.guiHeight(), graphics.guiWidth(), graphics.guiHeight(), color);
+      graphics.blit(GuiPipeline.VIGNETTE, VIGNETTE_LOCATION, 0, 0, 0.0F, 0.0F, graphics.guiWidth(), graphics.guiHeight(), graphics.guiWidth(), graphics.guiHeight(), color);
    }
 
    private void extractPortalOverlay(final GuiGraphicsExtractor graphics, float alpha) {
@@ -1081,7 +1051,7 @@ public class Hud {
 
       int color = ARGB.white(alpha);
       TextureAtlasSprite slot = this.minecraft.getModelManager().getBlockStateModelSet().getParticleMaterial(Blocks.NETHER_PORTAL.defaultBlockState()).sprite();
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (TextureAtlasSprite)slot, 0, 0, graphics.guiWidth(), graphics.guiHeight(), color);
+      graphics.blitSprite(GuiPipeline.TEXTURED, (TextureAtlasSprite)slot, 0, 0, graphics.guiWidth(), graphics.guiHeight(), color);
    }
 
    private void extractConfusionOverlay(final GuiGraphicsExtractor graphics, final float strength) {
@@ -1095,13 +1065,13 @@ public class Hud {
       float red = 0.2F * strength;
       float green = 0.4F * strength;
       float blue = 0.2F * strength;
-      graphics.blit(RenderPipelines.GUI_NAUSEA_OVERLAY, NAUSEA_LOCATION, 0, 0, 0.0F, 0.0F, screenWidth, screenHeight, screenWidth, screenHeight, ARGB.colorFromFloat(1.0F, red, green, blue));
+      graphics.blit(GuiPipeline.NAUSEA_OVERLAY, NAUSEA_LOCATION, 0, 0, 0.0F, 0.0F, screenWidth, screenHeight, screenWidth, screenHeight, ARGB.colorFromFloat(1.0F, red, green, blue));
       graphics.pose().popMatrix();
    }
 
-   private void extractSlot(final GuiGraphicsExtractor graphics, final int x, final int y, final DeltaTracker deltaTracker, final Player player, final ItemStack itemStack, final int seed) {
+   private void extractSlot(final GuiGraphicsExtractor graphics, final int x, final int y, final Player player, final ItemStack itemStack, final int seed) {
       if (!itemStack.isEmpty()) {
-         float pop = (float)itemStack.getPopTime() - deltaTracker.getGameTimeDeltaPartialTick(false);
+         float pop = (float)itemStack.getPopTime() - graphics.deltaTracker().getGameTimeDeltaPartialTick(false);
          if (pop > 0.0F) {
             float squeeze = 1.0F + pop / 5.0F;
             graphics.pose().pushMatrix();
@@ -1141,6 +1111,7 @@ public class Hud {
       }
 
       ++this.tickCount;
+      this.tickPlayerHealth();
       Entity camera = this.minecraft.getCameraEntity();
       if (camera != null) {
          this.updateVignetteBrightness(camera);
@@ -1162,6 +1133,28 @@ public class Hud {
       }
 
       this.chat.tick();
+   }
+
+   private void tickPlayerHealth() {
+      Player player = this.getCameraPlayer();
+      if (player != null) {
+         int currentHealth = Mth.ceil(player.getHealth());
+         long timeMillis = Util.getMillis();
+         if (currentHealth < this.lastHealth && player.damageCooldownTime > 0) {
+            this.lastHealthTime = timeMillis;
+            this.healthBlinkTime = (long)(this.tickCount + 20);
+         } else if (currentHealth > this.lastHealth && player.damageCooldownTime > 0) {
+            this.lastHealthTime = timeMillis;
+            this.healthBlinkTime = (long)(this.tickCount + 10);
+         }
+
+         if (timeMillis - this.lastHealthTime > 1000L) {
+            this.displayHealth = currentHealth;
+            this.lastHealthTime = timeMillis;
+         }
+
+         this.lastHealth = currentHealth;
+      }
    }
 
    private void tickAutosaveIndicator() {
@@ -1265,7 +1258,7 @@ public class Hud {
 
    public void extractSavingIndicator(final GuiGraphicsExtractor graphics, final DeltaTracker deltaTracker) {
       if ((Boolean)this.minecraft.options.showAutosaveIndicator().get() && (this.autosaveIndicatorValue > 0.0F || this.lastAutosaveIndicatorValue > 0.0F)) {
-         int alpha = Mth.floor(255.0F * Mth.clamp(Mth.lerp(deltaTracker.getRealtimeDeltaTicks(), this.lastAutosaveIndicatorValue, this.autosaveIndicatorValue), 0.0F, 1.0F));
+         int alpha = Mth.floor(255.0F * Math.clamp(Mth.lerp(deltaTracker.getRealtimeDeltaTicks(), this.lastAutosaveIndicatorValue, this.autosaveIndicatorValue), 0.0F, 1.0F));
          if (alpha > 0) {
             Font font = this.getFont();
             int width = font.width((FormattedText)SAVING_TEXT);
@@ -1315,7 +1308,7 @@ public class Hud {
    private static enum HeartType {
       CONTAINER(Identifier.withDefaultNamespace("hud/heart/container"), Identifier.withDefaultNamespace("hud/heart/container_blinking"), Identifier.withDefaultNamespace("hud/heart/container"), Identifier.withDefaultNamespace("hud/heart/container_blinking"), Identifier.withDefaultNamespace("hud/heart/container_hardcore"), Identifier.withDefaultNamespace("hud/heart/container_hardcore_blinking"), Identifier.withDefaultNamespace("hud/heart/container_hardcore"), Identifier.withDefaultNamespace("hud/heart/container_hardcore_blinking")),
       NORMAL(Identifier.withDefaultNamespace("hud/heart/full"), Identifier.withDefaultNamespace("hud/heart/full_blinking"), Identifier.withDefaultNamespace("hud/heart/half"), Identifier.withDefaultNamespace("hud/heart/half_blinking"), Identifier.withDefaultNamespace("hud/heart/hardcore_full"), Identifier.withDefaultNamespace("hud/heart/hardcore_full_blinking"), Identifier.withDefaultNamespace("hud/heart/hardcore_half"), Identifier.withDefaultNamespace("hud/heart/hardcore_half_blinking")),
-      POISIONED(Identifier.withDefaultNamespace("hud/heart/poisoned_full"), Identifier.withDefaultNamespace("hud/heart/poisoned_full_blinking"), Identifier.withDefaultNamespace("hud/heart/poisoned_half"), Identifier.withDefaultNamespace("hud/heart/poisoned_half_blinking"), Identifier.withDefaultNamespace("hud/heart/poisoned_hardcore_full"), Identifier.withDefaultNamespace("hud/heart/poisoned_hardcore_full_blinking"), Identifier.withDefaultNamespace("hud/heart/poisoned_hardcore_half"), Identifier.withDefaultNamespace("hud/heart/poisoned_hardcore_half_blinking")),
+      POISONED(Identifier.withDefaultNamespace("hud/heart/poisoned_full"), Identifier.withDefaultNamespace("hud/heart/poisoned_full_blinking"), Identifier.withDefaultNamespace("hud/heart/poisoned_half"), Identifier.withDefaultNamespace("hud/heart/poisoned_half_blinking"), Identifier.withDefaultNamespace("hud/heart/poisoned_hardcore_full"), Identifier.withDefaultNamespace("hud/heart/poisoned_hardcore_full_blinking"), Identifier.withDefaultNamespace("hud/heart/poisoned_hardcore_half"), Identifier.withDefaultNamespace("hud/heart/poisoned_hardcore_half_blinking")),
       WITHERED(Identifier.withDefaultNamespace("hud/heart/withered_full"), Identifier.withDefaultNamespace("hud/heart/withered_full_blinking"), Identifier.withDefaultNamespace("hud/heart/withered_half"), Identifier.withDefaultNamespace("hud/heart/withered_half_blinking"), Identifier.withDefaultNamespace("hud/heart/withered_hardcore_full"), Identifier.withDefaultNamespace("hud/heart/withered_hardcore_full_blinking"), Identifier.withDefaultNamespace("hud/heart/withered_hardcore_half"), Identifier.withDefaultNamespace("hud/heart/withered_hardcore_half_blinking")),
       ABSORBING(Identifier.withDefaultNamespace("hud/heart/absorbing_full"), Identifier.withDefaultNamespace("hud/heart/absorbing_full_blinking"), Identifier.withDefaultNamespace("hud/heart/absorbing_half"), Identifier.withDefaultNamespace("hud/heart/absorbing_half_blinking"), Identifier.withDefaultNamespace("hud/heart/absorbing_hardcore_full"), Identifier.withDefaultNamespace("hud/heart/absorbing_hardcore_full_blinking"), Identifier.withDefaultNamespace("hud/heart/absorbing_hardcore_half"), Identifier.withDefaultNamespace("hud/heart/absorbing_hardcore_half_blinking")),
       FROZEN(Identifier.withDefaultNamespace("hud/heart/frozen_full"), Identifier.withDefaultNamespace("hud/heart/frozen_full_blinking"), Identifier.withDefaultNamespace("hud/heart/frozen_half"), Identifier.withDefaultNamespace("hud/heart/frozen_half_blinking"), Identifier.withDefaultNamespace("hud/heart/frozen_hardcore_full"), Identifier.withDefaultNamespace("hud/heart/frozen_hardcore_full_blinking"), Identifier.withDefaultNamespace("hud/heart/frozen_hardcore_half"), Identifier.withDefaultNamespace("hud/heart/frozen_hardcore_half_blinking"));
@@ -1357,7 +1350,7 @@ public class Hud {
       private static HeartType forPlayer(final Player player) {
          HeartType type;
          if (player.hasEffect(MobEffects.POISON)) {
-            type = POISIONED;
+            type = POISONED;
          } else if (player.hasEffect(MobEffects.WITHER)) {
             type = WITHERED;
          } else if (player.isFullyFrozen()) {
@@ -1371,7 +1364,7 @@ public class Hud {
 
       // $FF: synthetic method
       private static HeartType[] $values() {
-         return new HeartType[]{CONTAINER, NORMAL, POISIONED, WITHERED, ABSORBING, FROZEN};
+         return new HeartType[]{CONTAINER, NORMAL, POISONED, WITHERED, ABSORBING, FROZEN};
       }
    }
 

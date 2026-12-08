@@ -1,14 +1,15 @@
 package net.minecraft.gametest.framework;
 
 import com.google.common.base.Stopwatch;
-import com.google.common.collect.Lists;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import it.unimi.dsi.fastutil.objects.Object2LongOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
@@ -19,7 +20,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -32,9 +32,9 @@ public class GameTestInfo {
    private final Holder.Reference<GameTestInstance> test;
    private @Nullable BlockPos testBlockPos;
    private final ServerLevel level;
-   private final Collection<GameTestListener> listeners = Lists.newArrayList();
+   private final Collection<GameTestListener> listeners = new ArrayList();
    private final int timeoutTicks;
-   private final Collection<GameTestSequence> sequences = Lists.newCopyOnWriteArrayList();
+   private final Collection<GameTestSequence> sequences = new CopyOnWriteArrayList();
    private final Object2LongMap<Runnable> runAtTickTimeMap = new Object2LongOpenHashMap();
    private boolean placedStructure;
    private boolean chunksLoaded;
@@ -254,7 +254,7 @@ public class GameTestInfo {
       if (this.error == null) {
          this.finish();
          AABB bounds = this.getStructureBounds();
-         List<Entity> entities = this.getLevel().getEntitiesOfClass(Entity.class, bounds.inflate(1.0), (mob) -> !(mob instanceof Player));
+         List<Entity> entities = this.getLevel().getEntitiesOfClass(Entity.class, bounds.inflate(1.0), GameTestHelper::isNonPlayerEntity);
          entities.forEach((e) -> e.remove(Entity.RemovalReason.DISCARDED));
       }
 

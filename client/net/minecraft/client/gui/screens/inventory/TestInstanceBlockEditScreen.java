@@ -3,7 +3,6 @@ package net.minecraft.client.gui.screens.inventory;
 import java.util.Objects;
 import java.util.Optional;
 import net.minecraft.ChatFormatting;
-import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -19,7 +18,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.protocol.game.ServerboundTestInstanceBlockActionPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.util.Mth;
+import net.minecraft.util.DevUtil;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.TestInstanceBlockEntity;
 import org.jspecify.annotations.Nullable;
@@ -49,7 +48,7 @@ public class TestInstanceBlockEditScreen extends Screen {
 
    protected void init() {
       int leftEdge = this.width / 2 - 158;
-      boolean includeExport = SharedConstants.IS_RUNNING_IN_IDE;
+      boolean includeExport = DevUtil.IS_RUNNING_IN_IDE;
       int actionButtonCount = includeExport ? 3 : 2;
       int buttonSize = widgetSize(actionButtonCount);
       this.idEdit = new EditBox(this.font, leftEdge, 40, 316, 20, Component.translatable("test_instance_block.test_id"));
@@ -76,7 +75,7 @@ public class TestInstanceBlockEditScreen extends Screen {
       this.sizeZEdit.setMaxLength(15);
       this.addRenderableWidget(this.sizeZEdit);
       this.setSize(size);
-      this.rotationButton = (CycleButton)this.addRenderableWidget(CycleButton.builder(TestInstanceBlockEditScreen::rotationDisplay, this.blockEntity.getRotation()).withValues(Rotation.values()).displayOnlyValue().create(this.widgetX(index++, 5), 160, widgetSize(5), 20, ROTATION_LABEL, (button, value) -> this.updateSaveState()));
+      this.rotationButton = (CycleButton)this.addRenderableWidget(((CycleButton.Builder)CycleButton.builder(TestInstanceBlockEditScreen::rotationDisplay, this.blockEntity.getRotation()).withValues(Rotation.values())).displayOnlyValue().create(this.widgetX(index++, 5), 160, widgetSize(5), 20, ROTATION_LABEL, (button, value) -> this.updateSaveState()));
       this.includeEntitiesButton = (CycleButton)this.addRenderableWidget(CycleButton.onOffBuilder(!this.blockEntity.ignoreEntities()).displayOnlyValue().create(this.widgetX(index++, 5), 160, widgetSize(5), 20, INCLUDE_ENTITIES_LABEL));
       index = 0;
       this.addRenderableWidget(Button.builder(Component.translatable("test_instance.action.reset"), (button) -> {
@@ -145,8 +144,8 @@ public class TestInstanceBlockEditScreen extends Screen {
       return (float)(316 - (count - 1) * 8) / (float)count;
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       int leftEdge = this.width / 2 - 158;
       graphics.centeredText(this.font, (Component)this.title, this.width / 2, 10, -1);
       graphics.text(this.font, (Component)ID_LABEL, leftEdge, 30, -6250336);
@@ -174,7 +173,7 @@ public class TestInstanceBlockEditScreen extends Screen {
       Optional<ResourceKey<GameTestInstance>> key = id.map((i) -> ResourceKey.create(Registries.TEST_INSTANCE, i));
       Vec3i size = new Vec3i(parseSize(this.sizeXEdit.getValue()), parseSize(this.sizeYEdit.getValue()), parseSize(this.sizeZEdit.getValue()));
       boolean ignoreEntities = !(Boolean)this.includeEntitiesButton.getValue();
-      this.minecraft.getConnection().send(new ServerboundTestInstanceBlockActionPacket(this.blockEntity.getBlockPos(), action, key, size, this.rotationButton.getValue(), ignoreEntities));
+      this.minecraft.getConnection().send(new ServerboundTestInstanceBlockActionPacket(this.blockEntity.getBlockPos(), action, key, size, (Rotation)this.rotationButton.getValue(), ignoreEntities));
       return id.isPresent();
    }
 
@@ -192,7 +191,7 @@ public class TestInstanceBlockEditScreen extends Screen {
 
    private static int parseSize(final String value) {
       try {
-         return Mth.clamp(Integer.parseInt(value), 1, 48);
+         return Math.clamp((long)Integer.parseInt(value), 1, 48);
       } catch (NumberFormatException var2) {
          return 1;
       }

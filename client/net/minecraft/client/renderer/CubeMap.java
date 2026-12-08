@@ -1,6 +1,7 @@
 package net.minecraft.client.renderer;
 
 import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -11,14 +12,12 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.WindowRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.CubeMapTexture;
+import net.minecraft.client.renderer.texture.CubemapTextureProvider;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import org.joml.Matrix4f;
@@ -50,7 +49,6 @@ public class CubeMap implements AutoCloseable {
       RenderPipeline renderPipeline = RenderPipelines.PANORAMA;
       RenderTarget mainRenderTarget = Minecraft.getInstance().gameRenderer.mainRenderTarget();
       GpuTextureView colorTexture = mainRenderTarget.getColorTextureView();
-      GpuTextureView depthTexture = mainRenderTarget.getDepthTextureView();
       RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
       GpuBuffer indexBuffer = indices.getBuffer(36);
       Matrix4fStack modelViewStack = RenderSystem.getModelViewStack();
@@ -61,14 +59,14 @@ public class CubeMap implements AutoCloseable {
       GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(new Matrix4f(modelViewStack));
       modelViewStack.popMatrix();
 
-      try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Cubemap", colorTexture, Optional.empty(), depthTexture, OptionalDouble.empty())) {
-         renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline));
+      try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Cubemap", RenderPassLayouts.COLOR_ONLY, colorTexture)) {
+         renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline, renderPass.activeSubpass()));
          RenderSystem.bindDefaultUniforms(renderPass);
          renderPass.setVertexBuffer(0, this.vertexBuffer.slice());
          renderPass.setIndexBuffer(indexBuffer, indices.type());
          renderPass.setUniform("DynamicTransforms", dynamicTransforms);
-         AbstractTexture texture = minecraft.getTextureManager().getTexture(this.location);
-         renderPass.setUniform("Sampler0", texture.getTextureView(), texture.getSampler());
+         TextureHandle texture = minecraft.getTextureManager().getTexture(this.location);
+         renderPass.setUniform("Sampler0", texture.textureView(), texture.sampler());
          renderPass.drawIndexed(36, 1, 0, 0, 0);
       }
 
@@ -112,7 +110,7 @@ public class CubeMap implements AutoCloseable {
    }
 
    public void registerTextures(final TextureManager textureManager) {
-      textureManager.register(this.location, new CubeMapTexture(this.location));
+      textureManager.registerProvider(this.location, new CubemapTextureProvider());
    }
 
    public void close() {

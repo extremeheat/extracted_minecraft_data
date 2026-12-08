@@ -15,10 +15,12 @@ import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class HoneyBlock extends HalfTransparentBlock {
@@ -40,14 +42,19 @@ public class HoneyBlock extends HalfTransparentBlock {
       return SHAPE;
    }
 
+   protected VoxelShape getBlockSupportShape(final BlockState state, final BlockGetter level, final BlockPos pos) {
+      return Shapes.block();
+   }
+
    public void fallOn(final Level level, final BlockState state, final BlockPos pos, final Entity entity, final double fallDistance) {
-      entity.playSound(SoundEvents.HONEY_BLOCK_SLIDE, 1.0F, 1.0F);
+      entity.playSound(SoundEvents.HONEY_BLOCK_SLIDE);
       if (!level.isClientSide()) {
          level.broadcastEntityEvent(entity, (byte)54);
       }
 
       if (entity.causeFallDamage(fallDistance, 0.2F, level.damageSources().fall())) {
-         entity.playSound(this.soundType.getFallSound(), this.soundType.getVolume() * 0.5F, this.soundType.getPitch() * 0.75F);
+         BlockSoundSet blockSoundSet = state.getSounds(level);
+         blockSoundSet.fallSound().ifPresent((fallSound) -> entity.playSound(fallSound, blockSoundSet.volume() * 0.5F, blockSoundSet.pitch() * 0.75F));
       }
 
    }
@@ -110,7 +117,7 @@ public class HoneyBlock extends HalfTransparentBlock {
       if (doesEntityDoHoneyBlockSlideEffects(entity)) {
          RandomSource random = level.getRandom();
          if (random.nextInt(5) == 0) {
-            entity.playSound(SoundEvents.HONEY_BLOCK_SLIDE, 1.0F, 1.0F);
+            entity.playSound(SoundEvents.HONEY_BLOCK_SLIDE);
          }
 
          if (!level.isClientSide() && random.nextInt(5) == 0) {

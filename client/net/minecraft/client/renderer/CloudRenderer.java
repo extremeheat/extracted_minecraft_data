@@ -2,6 +2,7 @@ package net.minecraft.client.renderer;
 
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.buffers.Std140SizeCalculator;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
@@ -9,17 +10,12 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.util.Optional;
 import net.minecraft.client.CloudStatus;
-import net.minecraft.client.renderer.oit.OitRenderPassProvider;
-import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -212,7 +208,7 @@ public class CloudRenderer extends SimplePreparableReloadListener<Optional<Textu
 
    public void render(final CloudStatus cloudStatus, final RenderPass renderPass) {
       if (this.texture != null && this.quadCount != 0) {
-         RenderPipeline renderPipeline = cloudStatus == CloudStatus.FANCY ? RenderPipelines.CLOUDS : RenderPipelines.FLAT_CLOUDS;
+         RenderPipeline renderPipeline = RenderPipelines.clouds(new RenderPipelines.CloudParameters(cloudStatus == CloudStatus.FANCY));
          renderPass.pushDebugGroup(() -> "Clouds");
          RenderSystem.bindDefaultUniforms(renderPass);
          this.render(renderPass, renderPipeline);
@@ -220,29 +216,11 @@ public class CloudRenderer extends SimplePreparableReloadListener<Optional<Textu
       }
    }
 
-   public void renderOit(final CloudStatus cloudStatus, final OitStage stage, final GpuTextureView mainDepthTextureView, final OitRenderPassProvider.Parameters params) {
-      if (this.texture != null && this.quadCount != 0) {
-         GpuSampler nearestSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-         RenderPipeline renderPipeline = (cloudStatus == CloudStatus.FANCY ? RenderPipelines.OIT_CLOUDS : RenderPipelines.OIT_FLAT_CLOUDS).getPipeline(stage);
-
-         try (RenderPass renderPass = OitRenderPassProvider.createRenderPass(stage, () -> "Clouds", params)) {
-            if (stage == OitStage.DEPTH_BOUNDS) {
-               renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.BLIT_DEPTH_DURING_DEPTH_BOUNDS));
-               renderPass.setUniform("InSampler", mainDepthTextureView, nearestSampler);
-               renderPass.draw(3, 1, 0, 0);
-            }
-
-            this.render(renderPass, renderPipeline);
-         }
-
-      }
-   }
-
    private void render(final RenderPass renderPass, final RenderPipeline renderPipeline) {
       GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms().writeTransform(RenderSystem.getModelViewMatrixCopy());
       RenderSystem.AutoStorageIndexBuffer indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
       GpuBuffer indexBuffer = indices.getBuffer();
-      renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline));
+      renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline, renderPass.activeSubpass()));
       renderPass.setUniform("DynamicTransforms", dynamicTransforms);
       renderPass.setIndexBuffer(indexBuffer, indices.type());
       renderPass.setVertexBuffer(0, (GpuBufferSlice)null);

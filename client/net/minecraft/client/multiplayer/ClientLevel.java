@@ -1,10 +1,6 @@
 package net.minecraft.client.multiplayer;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Lists;
-import com.google.common.collect.Maps;
-import com.google.common.collect.Queues;
-import com.google.common.collect.Sets;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
@@ -12,8 +8,11 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectArrayMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -21,10 +20,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.SortedSet;
+import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.CrashReportDetail;
+import net.minecraft.CrashReportUtil;
 import net.minecraft.ReportedException;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
@@ -111,8 +112,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.RenderShape;
-import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.sounds.BlockSoundSet;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -157,9 +158,9 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
    private final TickRateManager tickRateManager;
    private final @Nullable EndFlashState endFlashState;
    private final Minecraft minecraft = Minecraft.getInstance();
-   private final List<AbstractClientPlayer> players = Lists.newArrayList();
-   private final List<EnderDragonPart> dragonParts = Lists.newArrayList();
-   private final Map<MapId, MapItemSavedData> mapData = Maps.newHashMap();
+   private final List<AbstractClientPlayer> players = new ArrayList();
+   private final List<EnderDragonPart> dragonParts = new ArrayList();
+   private final Map<MapId, MapItemSavedData> mapData = new HashMap();
    private int skyFlashTime;
    private int rainSoundTime;
    private final Object2ObjectArrayMap<ColorResolver, BlockTintCache> tintCaches = (Object2ObjectArrayMap)Util.make(new Object2ObjectArrayMap(3), (cache) -> {
@@ -169,7 +170,7 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
       cache.put(BiomeColors.WATER_COLOR_RESOLVER, new BlockTintCache((pos) -> this.calculateBlockTint(pos, BiomeColors.WATER_COLOR_RESOLVER)));
    });
    private final ClientChunkCache chunkSource;
-   private final Deque<Runnable> lightUpdateQueue = Queues.newArrayDeque();
+   private final Deque<Runnable> lightUpdateQueue = new ArrayDeque();
    private int serverSimulationDistance;
    private final BlockStatePredictionHandler blockStatePredictionHandler = new BlockStatePredictionHandler();
    private final Set<BlockEntity> globallyRenderedBlockEntities = new ReferenceOpenHashSet();
@@ -238,8 +239,8 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
       }
    }
 
-   public ClientLevel(final ClientPacketListener connection, final ClientLevelData levelData, final ResourceKey<Level> dimension, final Holder<DimensionType> dimensionType, final int serverChunkRadius, final int serverSimulationDistance, final LevelExtractor levelExtractor, final boolean isDebug, final long biomeZoomSeed, final int seaLevel) {
-      super(levelData, dimension, connection.registryAccess(), dimensionType, true, isDebug, biomeZoomSeed, 1000000);
+   public ClientLevel(final ClientPacketListener connection, final ClientLevelData levelData, final ResourceKey<Level> dimension, final Holder<DimensionType> dimensionType, final int serverChunkRadius, final int serverSimulationDistance, final LevelExtractor levelExtractor, final int seaLevel) {
+      super(levelData, dimension, connection.registryAccess(), dimensionType, true, 1000000);
       this.connection = connection;
       this.chunkSource = new ClientChunkCache(this, serverChunkRadius);
       this.tickRateManager = new TickRateManager();
@@ -520,7 +521,6 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
 
    public void disconnect(final Component message) {
       this.connection.getConnection().disconnect(message);
-      this.minecraft.getPlayerSocialManager().getPresenceHandler().tryUpdatePresence();
    }
 
    public void animateTick(final int xt, final int yt, final int zt) {
@@ -759,7 +759,7 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
 
          entry.setProgress(progress);
          entry.updateTick(this.getGameTime());
-         ((SortedSet)this.destructionProgress.computeIfAbsent(entry.getPos().asLong(), (k) -> Sets.newTreeSet())).add(entry);
+         ((SortedSet)this.destructionProgress.computeIfAbsent(entry.getPos().asLong(), (k) -> new TreeSet())).add(entry);
       } else {
          BlockDestructionProgress removed = (BlockDestructionProgress)this.destroyingBlocks.remove(id);
          if (removed != null) {
@@ -779,7 +779,7 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
       } catch (Throwable t) {
          CrashReport report = CrashReport.forThrowable(t, "Playing level event");
          CrashReportCategory category = report.addCategory("Level event being played");
-         category.setDetail("Block coordinates", CrashReportCategory.formatLocation(this, pos));
+         category.setDetail("Block coordinates", CrashReportUtil.formatLocation(this, pos));
          category.setDetail("Event source", source);
          category.setDetail("Event type", type);
          category.setDetail("Event data", data);
@@ -819,7 +819,7 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
          CrashReportCategory category = report.addCategory("Particle being added");
          category.setDetail("ID", BuiltInRegistries.PARTICLE_TYPE.getKey(particle.getType()));
          category.setDetail("Parameters", (CrashReportDetail)(() -> ParticleTypes.CODEC.encodeStart(this.registryAccess().createSerializationContext(NbtOps.INSTANCE), particle).toString()));
-         category.setDetail("Position", (CrashReportDetail)(() -> CrashReportCategory.formatLocation(this, x, y, z)));
+         category.setDetail("Position", (CrashReportDetail)(() -> CrashReportUtil.formatLocation(this, x, y, z)));
          throw new ReportedException(report);
       }
    }
@@ -845,7 +845,7 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
       return this.dragonParts;
    }
 
-   public Holder<Biome> getUncachedNoiseBiome(final int quartX, final int quartY, final int quartZ) {
+   public Holder<Biome> getUncachedBiome(final int x, final int y, final int z) {
       return this.registryAccess().lookupOrThrow(Registries.BIOME).getOrThrow(Biomes.PLAINS);
    }
 
@@ -920,9 +920,8 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
       return this.entityStorage.getEntityGetter();
    }
 
-   public String gatherChunkSourceStats() {
-      String var10000 = this.chunkSource.gatherStats();
-      return "Chunks[C] W: " + var10000 + " E: " + this.entityStorage.gatherStats();
+   public TransientEntitySectionManager<Entity> getEntityStorage() {
+      return this.entityStorage;
    }
 
    public void addDestroyBlockEffect(final BlockPos pos, final BlockState blockState) {
@@ -1006,8 +1005,8 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
    }
 
    private void playBreakingSound(final BlockPos pos, final BlockState blockState) {
-      SoundType soundType = blockState.getSoundType();
-      this.minecraft.getSoundManager().play(new SimpleSoundInstance(soundType.getHitSound(), SoundSource.BLOCKS, (soundType.getVolume() + 1.0F) / 8.0F, soundType.getPitch() * 0.5F, SoundInstance.createUnseededRandom(), pos));
+      BlockSoundSet blockSoundSet = blockState.getSounds(this);
+      blockSoundSet.hitSound().ifPresent((hitSound) -> this.minecraft.getSoundManager().play(new SimpleSoundInstance(hitSound, SoundSource.BLOCKS, (blockSoundSet.volume() + 1.0F) / 8.0F, blockSoundSet.pitch() * 0.5F, SoundInstance.createUnseededRandom(), pos)));
    }
 
    public void setServerSimulationDistance(final int serverSimulationDistance) {
@@ -1022,7 +1021,7 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
       return this.connection.enabledFeatures();
    }
 
-   public void explode(final @Nullable Entity source, final @Nullable DamageSource damageSource, final @Nullable ExplosionDamageCalculator damageCalculator, final double x, final double y, final double z, final float r, final boolean fire, final Level.ExplosionInteraction interactionType, final ParticleOptions smallExplosionParticles, final ParticleOptions largeExplosionParticles, final WeightedList<ExplosionParticleInfo> secondaryParticles, final Holder<SoundEvent> explosionSound) {
+   public void explode(final @Nullable Entity source, final @Nullable DamageSource damageSource, final @Nullable ExplosionDamageCalculator damageCalculator, final double x, final double y, final double z, final float r, final boolean fire, final Level.ExplosionInteraction interactionType, final @Nullable ParticleOptions smallExplosionParticles, final @Nullable ParticleOptions largeExplosionParticles, final WeightedList<ExplosionParticleInfo> secondaryParticles, final @Nullable Holder<SoundEvent> explosionSound) {
    }
 
    public int getSeaLevel() {
@@ -1100,10 +1099,6 @@ public class ClientLevel extends Level implements BlockAndTintGetter, CacheSlot.
 
       public void setDifficultyLocked(final boolean locked) {
          this.difficultyLocked = locked;
-      }
-
-      public double getHorizonHeight(final LevelHeightAccessor level) {
-         return this.isFlat ? (double)level.getMinY() : 63.0;
       }
 
       public float voidDarknessOnsetRange() {

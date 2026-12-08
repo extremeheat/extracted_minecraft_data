@@ -73,7 +73,7 @@ import net.minecraft.world.entity.ai.sensing.SensorType;
 import net.minecraft.world.entity.ai.village.ReputationEventType;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
-import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.ai.village.poi.PoiTypeIds;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Witch;
 import net.minecraft.world.entity.npc.InventoryCarrier;
@@ -85,7 +85,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.item.trading.TradeSet;
@@ -212,8 +211,7 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
    }
 
    public InteractionResult mobInteract(final Player player, final InteractionHand hand) {
-      ItemStack itemStack = player.getItemInHand(hand);
-      if (!itemStack.is(Items.VILLAGER_SPAWN_EGG) && this.isAlive() && !this.isTrading() && !this.isSleeping()) {
+      if (this.isAlive() && !this.isTrading() && !this.isSleeping()) {
          if (this.isBaby()) {
             this.setUnhappy();
             return InteractionResult.SUCCESS;
@@ -883,6 +881,6 @@ public class Villager extends AbstractVillager implements VillagerDataHolder, Re
          activities.add(ActivityData.create(Activity.HIDE, VillagerGoalPackages.getHidePackage(0.5F)));
          return activities;
       });
-      POI_MEMORIES = ImmutableMap.of(MemoryModuleType.HOME, (BiPredicate)(villager, poiType) -> poiType.is(PoiTypes.HOME), MemoryModuleType.JOB_SITE, (BiPredicate)(villager, poiType) -> ((VillagerProfession)villager.getVillagerData().profession().value()).heldJobSite().test(poiType), MemoryModuleType.POTENTIAL_JOB_SITE, (BiPredicate)(villager, poiType) -> VillagerProfession.ALL_ACQUIRABLE_JOBS.test(poiType), MemoryModuleType.MEETING_POINT, (BiPredicate)(villager, poiType) -> poiType.is(PoiTypes.MEETING));
+      POI_MEMORIES = ImmutableMap.of(MemoryModuleType.HOME, (BiPredicate)(villager, poiType) -> poiType.is(PoiTypeIds.HOME), MemoryModuleType.JOB_SITE, (BiPredicate)(villager, poiType) -> ((VillagerProfession)villager.getVillagerData().profession().value()).heldJobSite().test(poiType), MemoryModuleType.POTENTIAL_JOB_SITE, (BiPredicate)(villager, poiType) -> VillagerProfession.ALL_ACQUIRABLE_JOBS.test(poiType), MemoryModuleType.MEETING_POINT, (BiPredicate)(villager, poiType) -> poiType.is(PoiTypeIds.MEETING));
    }
 }

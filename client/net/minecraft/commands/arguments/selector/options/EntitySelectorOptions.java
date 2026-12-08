@@ -1,13 +1,12 @@
 package net.minecraft.commands.arguments.selector.options;
 
-import com.google.common.collect.Maps;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.logging.LogUtils;
-import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,9 +19,9 @@ import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementProgress;
 import net.minecraft.advancements.CriterionProgress;
 import net.minecraft.advancements.predicates.MinMaxBounds;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.commands.arguments.selector.EntitySelectorParser;
+import net.minecraft.commands.suggestions.SuggestionContext;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -57,7 +56,7 @@ import org.slf4j.Logger;
 
 public class EntitySelectorOptions {
    private static final Logger LOGGER = LogUtils.getLogger();
-   private static final Map<String, Option> OPTIONS = Maps.newHashMap();
+   private static final Map<String, Option> OPTIONS = new HashMap();
    private static final Predicate<EntitySelectorParser> ALWAYS_AVAILABLE = (var0) -> true;
    public static final DynamicCommandExceptionType ERROR_UNKNOWN_OPTION = new DynamicCommandExceptionType((name) -> Component.translatableEscape("argument.entity.options.unknown", name));
    public static final DynamicCommandExceptionType ERROR_INAPPLICABLE_OPTION = new DynamicCommandExceptionType((name) -> Component.translatableEscape("argument.entity.options.inapplicable", name));
@@ -149,7 +148,7 @@ public class EntitySelectorOptions {
          register("sort", (parser) -> {
             int start = parser.getReader().getCursor();
             String name = parser.getReader().readUnquotedString();
-            parser.setSuggestions((b, n) -> SharedSuggestionProvider.suggest(Arrays.asList("nearest", "furthest", "random", "arbitrary"), b));
+            parser.setSuggestions((b, n) -> SuggestionContext.suggest(List.of("nearest", "furthest", "random", "arbitrary"), b));
             BiConsumer var10001;
             switch (name) {
                case "nearest" -> var10001 = EntitySelectorParser.ORDER_NEAREST;
@@ -234,11 +233,11 @@ public class EntitySelectorOptions {
             InvertableSetOptionState state = parser.typeOption();
             parser.setSuggestions((b, m) -> {
                if (state.canParseNegativeElement()) {
-                  SharedSuggestionProvider.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), b, String.valueOf('!'));
+                  SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), b, String.valueOf('!'));
                }
 
                if (state.canParsePositiveElement()) {
-                  SharedSuggestionProvider.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), b);
+                  SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), b);
                }
 
                if (state.canParseAnyTag()) {
@@ -246,8 +245,8 @@ public class EntitySelectorOptions {
                   Objects.requireNonNull(state);
                   List<Identifier> allowedTags = var10000.filter(state::canParseTag).toList();
                   if (!allowedTags.isEmpty()) {
-                     SharedSuggestionProvider.suggestResource(allowedTags, b, String.valueOf('#'));
-                     SharedSuggestionProvider.suggestResource(allowedTags, b, "!#");
+                     SuggestionContext.suggestResource(allowedTags, b, String.valueOf('#'));
+                     SuggestionContext.suggestResource(allowedTags, b, "!#");
                   }
                }
 
@@ -319,7 +318,7 @@ public class EntitySelectorOptions {
          }, ALWAYS_AVAILABLE, Component.translatable("argument.entity.options.nbt.description"));
          register("scores", (parser) -> {
             StringReader reader = parser.getReader();
-            Map<String, MinMaxBounds.Ints> expected = Maps.newHashMap();
+            Map<String, MinMaxBounds.Ints> expected = new HashMap();
             reader.expect('{');
             reader.skipWhitespace();
 
@@ -366,7 +365,7 @@ public class EntitySelectorOptions {
          }, (s) -> s.scoresOption().canParse(), Component.translatable("argument.entity.options.scores.description"));
          register("advancements", (parser) -> {
             StringReader reader = parser.getReader();
-            Map<Identifier, Predicate<AdvancementProgress>> expected = Maps.newHashMap();
+            Map<Identifier, Predicate<AdvancementProgress>> expected = new HashMap();
             reader.expect('{');
             reader.skipWhitespace();
 
@@ -377,7 +376,7 @@ public class EntitySelectorOptions {
                reader.expect('=');
                reader.skipWhitespace();
                if (reader.canRead() && reader.peek() == '{') {
-                  Map<String, Predicate<CriterionProgress>> progress = Maps.newHashMap();
+                  Map<String, Predicate<CriterionProgress>> progress = new HashMap();
                   reader.skipWhitespace();
                   reader.expect('{');
                   reader.skipWhitespace();

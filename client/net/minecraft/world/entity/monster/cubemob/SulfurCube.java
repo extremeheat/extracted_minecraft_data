@@ -3,15 +3,16 @@ package net.minecraft.world.entity.monster.cubemob;
 import com.google.common.annotations.VisibleForTesting;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
@@ -53,19 +54,24 @@ import net.minecraft.world.entity.SulfurCubeArchetype;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.control.LookControl;
 import net.minecraft.world.entity.ai.control.MoveControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.TemptGoal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.item.FireChargeItem;
+import net.minecraft.world.item.FlintAndSteelItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.SulfurCubeContent;
+import net.minecraft.world.item.enchantment.ConditionalEffect;
+import net.minecraft.world.item.enchantment.EnchantedItemInUse;
+import net.minecraft.world.item.enchantment.effects.EnchantmentLocationBasedEffect;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -75,6 +81,10 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.world.level.storage.loot.LootContext;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
@@ -104,6 +114,7 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
    private static final float VERTICAL_HIT_ANGLE_SCALE = 0.5F;
    private static final float VERTICAL_POSITION_ANGLE_SCALE = 0.8F;
    private static final float EXTRA_KNOCKBACK_DAMPENING = 0.25F;
+   private final Set<EnchantmentLocationBasedEffect> activeLocationDependentEffects;
    private static final Predicate<ItemEntity> ALLOWED_ITEMS;
 
    public SulfurCube(final EntityType<? extends SulfurCube> type, final Level level) {
@@ -112,6 +123,7 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
       this.soundSettings = SulfurCubeArchetype.DEFAULT_SOUND_SETTINGS;
       this.fuse = -1;
       this.contactDamages = new ArrayList();
+      this.activeLocationDependentEffects = new HashSet();
       this.lookControl = new SulfurCubeLookControl();
       this.moveControl = new SulfurCubeMobMoveControl(this);
    }
@@ -178,7 +190,7 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
          float vibeAmount = 0.2F * Mth.sin((double)((float)this.tickCount * 0.4F));
          double immersion = this.getFluidHeight(this.isInWater() ? FluidTags.WATER : FluidTags.LAVA) - this.getFluidJumpThreshold() + (double)vibeAmount;
          if (immersion > 0.0) {
-            this.setDeltaMovement(this.getDeltaMovement().add(0.0, Math.min(1.0, immersion) * 0.03999999910593033, 0.0));
+            this.addDeltaMovement(0.0, Math.min(1.0, immersion) * 0.03999999910593033, 0.0);
          }
 
       }
@@ -337,6 +349,30 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
       return false;
    }
 
+   protected void onChangedBlock(final ServerLevel level, final BlockPos pos) {
+      super.onChangedBlock(level, pos);
+      ItemStack item = this.getItemBySlot(EquipmentSlot.BODY);
+      List<SulfurCubeArchetype> currentArchetypes = this.matchingArchetypes(item);
+      EnchantedItemInUse itemInUse = new EnchantedItemInUse(item, EquipmentSlot.BODY, this);
+
+      for(SulfurCubeArchetype archetype : currentArchetypes) {
+         for(ConditionalEffect<EnchantmentLocationBasedEffect> effect : archetype.locationBasedEffects()) {
+            boolean active = this.activeLocationDependentEffects.contains(effect.effect());
+            LootContext context = this.getContext(level, active);
+            if (effect.matches(context)) {
+               ((EnchantmentLocationBasedEffect)effect.effect()).onChangedBlock(level, 1, itemInUse, this, this.position(), !active);
+               if (!active) {
+                  this.activeLocationDependentEffects.add(effect.effect());
+               }
+            } else if (active) {
+               ((EnchantmentLocationBasedEffect)effect.effect()).onDeactivated(itemInUse, this, this.position(), 1);
+               this.activeLocationDependentEffects.remove(effect.effect());
+            }
+         }
+      }
+
+   }
+
    protected void customServerAiStep(final ServerLevel level) {
       super.customServerAiStep(level);
       if (this.pickupTimer > 0) {
@@ -360,7 +396,10 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
             this.registerGoals();
          }
 
-         for(SulfurCubeArchetype archetype : this.matchingArchetypes(previous)) {
+         List<SulfurCubeArchetype> previousArchetypes = this.matchingArchetypes(previous);
+         List<SulfurCubeArchetype> currentArchetypes = this.matchingArchetypes(current);
+
+         for(SulfurCubeArchetype archetype : previousArchetypes) {
             for(SulfurCubeArchetype.AttributeEntry mod : archetype.attributeModifiers()) {
                AttributeInstance attr = this.getAttribute(mod.attribute());
                if (attr != null) {
@@ -375,7 +414,7 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
          this.knockbackModifier = SulfurCubeArchetype.DEFAULT_KNOCKBACK_MODIFIERS;
          this.soundSettings = SulfurCubeArchetype.DEFAULT_SOUND_SETTINGS;
 
-         for(SulfurCubeArchetype archetype : this.matchingArchetypes(current)) {
+         for(SulfurCubeArchetype archetype : currentArchetypes) {
             if (archetype.buoyant()) {
                this.floatsInLiquids = true;
             }
@@ -398,9 +437,35 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
                }
             }
          }
+
+         EnchantedItemInUse previousItemInUse = new EnchantedItemInUse(previous, EquipmentSlot.BODY, this);
+
+         for(EnchantmentLocationBasedEffect effect : this.activeLocationDependentEffects) {
+            effect.onDeactivated(previousItemInUse, this, this.position(), 1);
+         }
+
+         this.activeLocationDependentEffects.clear();
+         EnchantedItemInUse currentItemInUse = new EnchantedItemInUse(current, EquipmentSlot.BODY, this);
+         ServerLevel serverLevel = (ServerLevel)this.level();
+         List<ConditionalEffect<EnchantmentLocationBasedEffect>> newEffects = currentArchetypes.stream().filter((a) -> !previousArchetypes.contains(a)).flatMap((a) -> a.locationBasedEffects().stream()).toList();
+         if (!newEffects.isEmpty()) {
+            LootContext context = this.getContext(serverLevel, false);
+
+            for(ConditionalEffect<EnchantmentLocationBasedEffect> effect : newEffects) {
+               if (effect.matches(context)) {
+                  ((EnchantmentLocationBasedEffect)effect.effect()).onChangedBlock(serverLevel, 1, currentItemInUse, this, this.position(), true);
+                  this.activeLocationDependentEffects.add(effect.effect());
+               }
+            }
+         }
       }
 
       return super.collectEquipmentChanges(lastEquipmentItems);
+   }
+
+   private LootContext getContext(final ServerLevel serverLevel, final boolean active) {
+      LootParams params = (new LootParams.Builder(serverLevel)).withParameter(LootContextParams.THIS_ENTITY, this).withParameter(LootContextParams.ENCHANTMENT_LEVEL, 1).withParameter(LootContextParams.ORIGIN, this.position()).withParameter(LootContextParams.ENCHANTMENT_ACTIVE, active).create(LootContextParamSets.ENCHANTED_LOCATION);
+      return (new LootContext.Builder(params)).create(Optional.empty());
    }
 
    public float maxUpStep() {
@@ -465,8 +530,10 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
 
          this.primeTime(false);
          if (heldItem.is(Items.FLINT_AND_STEEL)) {
+            FlintAndSteelItem.playSound(this.level(), this.blockPosition(), player.getSoundSource());
             heldItem.hurtAndBreak(1, player, (EquipmentSlot)hand.asEquipmentSlot());
          } else {
+            FireChargeItem.playSound(this.level(), this.blockPosition());
             heldItem.consume(1, player);
          }
 
@@ -476,9 +543,7 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
    }
 
    public boolean equipItem(final ItemStack heldItem) {
-      if (this.isBaby()) {
-         return false;
-      } else {
+      if (!this.isBaby() && !this.isPrimed()) {
          if (this.hasBodyItem()) {
             Item swallowedItem = this.getItemBySlot(EquipmentSlot.BODY).getItem();
             if (heldItem.is(swallowedItem)) {
@@ -505,6 +570,8 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
 
          this.playSound(this.getAbsorbSound());
          return true;
+      } else {
+         return false;
       }
    }
 
@@ -586,13 +653,15 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
       Vec3 equipmentSpawnOffset = this.getAttachments().getAverage(EntityAttachment.PASSENGER);
       ItemStack itemStackToShear = this.getItemBySlot(EquipmentSlot.BODY);
       this.setItemSlot(EquipmentSlot.BODY, ItemStack.EMPTY);
-      this.spawnAtLocation(level, itemStackToShear, equipmentSpawnOffset);
-      this.playSound(this.getEjectSound());
-      this.pickupTimer = 100;
+      if (this.spawnAtLocation(level, itemStackToShear, equipmentSpawnOffset) != null) {
+         this.playSound(this.getEjectSound());
+         this.pickupTimer = 100;
+      }
+
    }
 
    public boolean readyForShearing() {
-      return this.hasBodyItem();
+      return this.hasBodyItem() && !this.isPrimed();
    }
 
    public boolean canPickUpLoot() {
@@ -721,15 +790,17 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
             Vec3 pushDirection = cubeToPusher.horizontal().normalize().scale(knockback);
             float pushSpeedScale = player.isPassenger() ? 0.16F : 0.3F;
             double playerSpeed = player.getKnownSpeed().length() * 2.0 * (double)pushSpeedScale;
-            playerSpeed = Mth.clamp(playerSpeed, 0.0, 0.5);
+            playerSpeed = Math.clamp(playerSpeed, 0.0, 0.5);
             Vec3 pushVelocity = (new Vec3(pushDirection.x, this.onGround() ? knockback * 0.30000001192092896 : 0.0, pushDirection.z)).scale(playerSpeed);
             this.needsSync = true;
-            float push_sound_threshold = this.soundSettings.pushSoundImpulseThreshold();
-            if (pushVelocity.lengthSqr() > (double)(push_sound_threshold * push_sound_threshold) && this.pushSoundCooldown <= 0) {
-               this.pushSoundCooldown = (int)(this.soundSettings.pushSoundCooldown() * 20.0F);
-               this.playSound((SoundEvent)this.soundSettings.pushSound().value());
-            }
+            this.soundSettings.pushSound().ifPresent((pushSound) -> {
+               float pushSoundThreshold = this.soundSettings.pushSoundImpulseThreshold();
+               if (pushVelocity.lengthSqr() > (double)(pushSoundThreshold * pushSoundThreshold) && this.pushSoundCooldown <= 0) {
+                  this.pushSoundCooldown = (int)(this.soundSettings.pushSoundCooldown() * 20.0F);
+                  this.playSound((SoundEvent)pushSound.value());
+               }
 
+            });
             this.addDeltaMovement(pushVelocity);
             this.applyContactDamage(player);
          }
@@ -784,7 +855,6 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
          float verticalPower = this.knockbackModifier.verticalPower();
          float originalHorizontalPower = horizontalPower;
          float originalVerticalPower = verticalPower;
-         Holder<SoundEvent> hitSound = this.soundSettings.hitSound();
          Vec2 originalAngle = new Vec2((float)xd, (float)zd);
          Vec2 newAngle = this.applyHorizontalHitAngleScale(1.6F, originalAngle, source.getEntity().getEyePosition(), source.getEntity().getLookAngle().normalize(), this.getBoundingBox().getCenter());
          Vec2 newPower = this.applyVerticalHitAnglePowerTransfer(0.5F, horizontalPower, verticalPower, source.getEntity().getEyePosition(), source.getEntity().getLookAngle().normalize(), this.getBoundingBox().getCenter(), this.getBbHeight());
@@ -802,13 +872,12 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
          horizontalPower *= (float)(1.0 - knockBackResistance);
          verticalPower *= (float)(1.0 - knockBackResistance);
          this.needsSync = true;
-         Vec3 deltaMovement = this.getDeltaMovement();
          horizontalPower *= 0.4F;
-         horizontalPower = Mth.clamp(horizontalPower, -128.0F, 128.0F);
-         verticalPower = Mth.clamp(verticalPower, -128.0F, 128.0F);
+         horizontalPower = Math.clamp(horizontalPower, -128.0F, 128.0F);
+         verticalPower = Math.clamp(verticalPower, -128.0F, 128.0F);
          Vec3 horizontalKnockback = (new Vec3(xd, 0.0, zd)).normalize().scale((double)horizontalPower);
-         this.setDeltaMovement(deltaMovement.x - horizontalKnockback.x, deltaMovement.y + (double)verticalPower * 1.2, deltaMovement.z - horizontalKnockback.z);
-         this.playSound(hitSound.value());
+         this.addDeltaMovement(-horizontalKnockback.x, (double)verticalPower * 1.2, -horizontalKnockback.z);
+         this.soundSettings.hitSound().ifPresent(this::playSound);
       } else {
          super.knockback(power, xd, zd, source, damage, comesFromEffect);
       }
@@ -916,7 +985,7 @@ public class SulfurCube extends AbstractCubeMob implements Bucketable, Shearable
       }
    }
 
-   private class SulfurCubeLookControl extends LookControl {
+   private class SulfurCubeLookControl extends StandardLookControl {
       private SulfurCubeLookControl() {
          Objects.requireNonNull(SulfurCube.this);
          super(SulfurCube.this);

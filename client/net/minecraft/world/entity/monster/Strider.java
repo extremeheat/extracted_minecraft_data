@@ -1,7 +1,7 @@
 package net.minecraft.world.entity.monster;
 
-import com.google.common.collect.Sets;
 import com.google.common.collect.UnmodifiableIterator;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -57,7 +57,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.DismountHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
@@ -70,6 +69,8 @@ import net.minecraft.world.level.pathfinder.PathComputationType;
 import net.minecraft.world.level.pathfinder.PathFinder;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -121,6 +122,16 @@ public class Strider extends Animal implements ItemSteerable {
       entityData.define(DATA_SUFFOCATING, false);
    }
 
+   protected void addAdditionalSaveData(final ValueOutput output) {
+      super.addAdditionalSaveData(output);
+      this.steering.save(output);
+   }
+
+   protected void readAdditionalSaveData(final ValueInput input) {
+      super.readAdditionalSaveData(input);
+      this.steering.load(input);
+   }
+
    public boolean canUseSlot(final EquipmentSlot slot) {
       if (slot != EquipmentSlot.SADDLE) {
          return super.canUseSlot(slot);
@@ -133,8 +144,8 @@ public class Strider extends Animal implements ItemSteerable {
       return slot == EquipmentSlot.SADDLE || super.canDispenserEquipIntoSlot(slot);
    }
 
-   protected Holder<SoundEvent> getEquipSound(final EquipmentSlot slot, final ItemStack stack, final Equippable equippable) {
-      return (Holder<SoundEvent>)(slot == EquipmentSlot.SADDLE ? SoundEvents.STRIDER_SADDLE : super.getEquipSound(slot, stack, equippable));
+   public Holder<SoundEvent> getSaddleEquipSound() {
+      return SoundEvents.STRIDER_SADDLE;
    }
 
    protected void registerGoals() {
@@ -206,7 +217,7 @@ public class Strider extends Animal implements ItemSteerable {
 
    public Vec3 getDismountLocationForPassenger(final LivingEntity passenger) {
       Vec3[] directions = new Vec3[]{getCollisionHorizontalEscapeVector((double)this.getBbWidth(), (double)passenger.getBbWidth(), passenger.getYRot()), getCollisionHorizontalEscapeVector((double)this.getBbWidth(), (double)passenger.getBbWidth(), passenger.getYRot() - 22.5F), getCollisionHorizontalEscapeVector((double)this.getBbWidth(), (double)passenger.getBbWidth(), passenger.getYRot() + 22.5F), getCollisionHorizontalEscapeVector((double)this.getBbWidth(), (double)passenger.getBbWidth(), passenger.getYRot() - 45.0F), getCollisionHorizontalEscapeVector((double)this.getBbWidth(), (double)passenger.getBbWidth(), passenger.getYRot() + 45.0F)};
-      Set<BlockPos> targetBlockPositions = Sets.newLinkedHashSet();
+      Set<BlockPos> targetBlockPositions = new LinkedHashSet();
       double colliderTop = this.getBoundingBox().maxY;
       double colliderBottom = this.getBoundingBox().minY - 0.5;
       BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
@@ -269,11 +280,11 @@ public class Strider extends Animal implements ItemSteerable {
       return this.steering.boost(this.getRandom());
    }
 
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
       if (this.isInLava()) {
          this.resetFallDistance();
       } else {
-         super.checkFallDamage(ya, onGround, onState, pos);
+         super.checkFallDamage(onGround, onState, pos);
       }
    }
 

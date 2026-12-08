@@ -5,10 +5,10 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.options.controls.KeyBindsScreen;
-import net.minecraft.client.input.InputQuirks;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.input.PreeditEvent;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.sdl.SDLEvents;
 import org.lwjgl.sdl.SDLKeyboard;
 import org.lwjgl.sdl.SDL_Event;
@@ -69,7 +69,7 @@ public class SDLEventHandler {
                   this.handleDropBeginEvent();
                   break;
                case 4099:
-                  this.handleDropCompleteEvent(event);
+                  this.handleDropCompleteEvent();
                   break;
                default:
                   this.window.handleEvent(event);
@@ -115,9 +115,20 @@ public class SDLEventHandler {
 
    private void handleKeyEvent(final SDL_Event event) {
       SDL_KeyboardEvent keyEvent = event.key();
-      int action = event.type() == 769 ? 0 : (keyEvent.repeat() ? -1 : 1);
-      KeyEvent key = new KeyEvent(keyEvent.scancode(), keyEvent.key(), keyEvent.mod());
-      this.minecraft.execute(() -> this.minecraft.keyboardHandler.keyPress(getWindowHandle(event), action, key));
+      Integer action = getKeyAction(keyEvent);
+      if (action != null) {
+         KeyEvent key = new KeyEvent(keyEvent.scancode(), keyEvent.key(), keyEvent.mod(), keyEvent.repeat());
+         this.minecraft.execute(() -> this.minecraft.keyboardHandler.keyPress(getWindowHandle(event), action, key));
+      }
+   }
+
+   private static @Nullable Integer getKeyAction(final SDL_KeyboardEvent event) {
+      boolean released = event.type() == 769;
+      if (MacosUtil.IS_MACOS && event.scancode() == 57) {
+         return released ? null : (event.mod() & 8192) != 0 ? 1 : 0;
+      } else {
+         return released ? 0 : (event.repeat() ? -1 : 1);
+      }
    }
 
    private void handleTextInputEvent(final SDL_Event event) {
@@ -164,22 +175,14 @@ public class SDLEventHandler {
 
    private void handleMouseWheelEvent(final SDL_Event event) {
       SDL_MouseWheelEvent wheel = event.wheel();
-      Long handle = getWindowHandle(event);
-      boolean invertedScroll = isShiftInvertedScroll((double)wheel.y(), (double)wheel.x());
-      double scrollX = invertedScroll ? 0.0 : (double)wheel.x();
-      double scrollY = invertedScroll ? (double)(-wheel.x()) : (double)wheel.y();
-      this.minecraft.execute(() -> this.minecraft.mouseHandler.onScroll(handle, scrollX, scrollY));
+      long handle = getWindowHandle(event);
+      this.minecraft.execute(() -> this.minecraft.mouseHandler.onScroll(handle, (double)wheel.x(), (double)wheel.y()));
    }
 
-   private static boolean isShiftInvertedScroll(final double y, final double x) {
-      return InputQuirks.SHIFT_INVERTS_SCROLL_AXIS && y == 0.0 && x != 0.0 && (SDLKeyboard.SDL_GetModState() & 3) != 0;
-   }
-
-   private void handleDropCompleteEvent(final SDL_Event event) {
+   private void handleDropCompleteEvent() {
       if (!this.dropFiles.isEmpty()) {
-         long handle = getWindowHandle(event);
          List<String> files = List.copyOf(this.dropFiles);
-         this.minecraft.execute(() -> this.minecraft.mouseHandler.onDrop(handle, files));
+         this.minecraft.execute(() -> this.minecraft.mouseHandler.onDrop(files));
       }
 
       this.dropFiles.clear();

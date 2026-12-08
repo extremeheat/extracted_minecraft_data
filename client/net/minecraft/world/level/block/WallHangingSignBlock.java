@@ -41,7 +41,7 @@ public class WallHangingSignBlock extends SignBlock implements HangingSignBlock 
    private static final Map<Direction.Axis, VoxelShape> SHAPES;
 
    public WallHangingSignBlock(final WoodType type, final BlockBehaviour.Properties properties) {
-      super(type, properties.sound(type.hangingSignSoundType()));
+      super(type, properties.sound(type.hangingSignSoundSet()));
       this.registerDefaultState((BlockState)((BlockState)((BlockState)this.stateDefinition.any()).setValue(FACING, Direction.NORTH)).setValue(WATERLOGGED, false));
    }
 
@@ -89,7 +89,7 @@ public class WallHangingSignBlock extends SignBlock implements HangingSignBlock 
 
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
       BlockState state = this.defaultBlockState();
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState replacedFluidState = context.getClickedFluidState();
       LevelReader level = context.getLevel();
       BlockPos pos = context.getClickedPos();
 
@@ -98,7 +98,7 @@ public class WallHangingSignBlock extends SignBlock implements HangingSignBlock 
             Direction facing = direction.getOpposite();
             state = (BlockState)state.setValue(FACING, facing);
             if (state.canSurvive(level, pos) && this.canPlace(state, level, pos)) {
-               return (BlockState)state.setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+               return (BlockState)state.setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
             }
          }
       }

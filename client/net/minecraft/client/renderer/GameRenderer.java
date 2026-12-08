@@ -4,6 +4,7 @@ import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.pipeline.MainTarget;
 import com.mojang.blaze3d.pipeline.PipelineCache;
 import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.platform.MessageBox;
@@ -18,9 +19,6 @@ import com.mojang.math.Axis;
 import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.commands.RenderPassDescriptor;
-import com.mojang.renderpearl.api.device.GpuDevice;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -35,16 +33,13 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.Set;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.Options;
-import net.minecraft.client.PrioritizeChunkUpdates;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.TextureFilteringMethod;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.render.GuiRenderer;
 import net.minecraft.client.gui.render.pip.GuiBannerResultRenderer;
 import net.minecraft.client.gui.render.pip.GuiBookModelRenderer;
@@ -57,6 +52,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.fog.FogRenderer;
 import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.WindowRenderState;
@@ -68,6 +64,7 @@ import net.minecraft.client.resources.model.ModelManager;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
@@ -248,11 +245,10 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
    }
 
    public static void preloadUiShader(final ResourceManager resourceManager) {
-      GpuDevice device = RenderSystem.getDevice();
       final Map<Identifier, ShaderSource.CachedIncludeSource> includes = ShaderManager.listAllIncludes(resourceManager);
       ShaderSource shaderSource = new ShaderSource() {
          public @Nullable String getShader(final Identifier id, final ShaderType type) {
-            Identifier location = type.idConverter().idToFile(id);
+            Identifier location = (new FileToIdConverter("shaders", type.getExtension())).idToFile(id);
 
             try {
                return resourceManager.getResourceOrThrow(location).readAllAsString();
@@ -270,11 +266,12 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
             includes.values().forEach(ShaderSource.CachedIncludeSource::close);
          }
       };
-      RenderSystem.setFallbackPipelineCache(new PipelineCache(device, shaderSource));
-      RenderSystem.getCompiledPipeline(RenderPipelines.GUI);
-      RenderSystem.getCompiledPipeline(RenderPipelines.GUI_TEXTURED);
+      RenderSystem.setFallbackPipelineCache(new PipelineCache(RenderSystem.getPipelineBuilder(), shaderSource));
+      RenderSystem.getCompiledPipeline(GuiPipeline.DEFAULT.pipeline(), RenderPassLayouts.COLOR_ONLY.subpass(0));
+      RenderSystem.getCompiledPipeline(GuiPipeline.TEXTURED.pipeline(), RenderPassLayouts.COLOR_ONLY.subpass(0));
+      RenderSystem.getCompiledPipeline(GuiPipeline.MOJANG_LOGO.pipeline(), RenderPassLayouts.COLOR_ONLY.subpass(0));
       if (TracyClient.isAvailable()) {
-         RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT);
+         RenderSystem.getCompiledPipeline(RenderPipelines.TRACY_BLIT, RenderPassLayouts.COLOR_ONLY.subpass(0));
       }
 
    }
@@ -381,7 +378,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
 
             try (
                FeatureRenderDispatcher.PreparedFrame frame = this.featureRenderDispatcher.prepareFrame(this.handAndScreenSubmitNodeStorage);
-               RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Item in hand", this.mainRenderTarget.getColorTextureView(), Optional.empty(), depthTextureView, OptionalDouble.empty());
+               RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Item in hand", RenderPassLayouts.COLOR_DEPTH, this.mainRenderTarget.getColorTextureView(), depthTextureView);
             ) {
                RenderSystem.bindDefaultUniforms(renderPass);
                FeatureRenderDispatcher.renderAllFeatures(renderPass, frame);
@@ -420,7 +417,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
       this.gameRenderState.shouldRenderLevel = resourcesLoaded && advanceGameTime && this.minecraft.level != null;
       float worldPartialTicks = deltaTracker.getGameTimeDeltaPartialTick(false);
       this.extractWindow();
-      this.extractOptions();
+      this.minecraft.options.extractRenderState(this.gameRenderState.optionsRenderState);
       if (this.gameRenderState.shouldRenderLevel) {
          this.lightmapRenderStateExtractor.extract(this.gameRenderState.lightmapRenderState, 1.0F);
          this.extractCamera(deltaTracker, worldPartialTicks);
@@ -450,7 +447,6 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
          this.resize(windowRenderState.width, windowRenderState.height);
       }
 
-      RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(this.mainRenderTarget.getColorTexture(), this.gameRenderState.guiRenderState.clearColorOverride, this.mainRenderTarget.getDepthTexture(), 0.0);
       this.globalSettingsUniform.update(windowRenderState.width, windowRenderState.height, this.gameRenderState.optionsRenderState.glintStrength, this.gameRenderState.shouldRenderLevel ? this.gameRenderState.levelRenderState.gameTime : 0L, this.gameRenderState.shouldRenderLevel ? this.gameRenderState.levelRenderState.worldPartialTicks : 0.0F, this.gameRenderState.optionsRenderState.menuBackgroundBlurriness, this.gameRenderState.levelRenderState.cameraRenderState.pos, this.gameRenderState.optionsRenderState.textureFiltering == TextureFilteringMethod.RGSS);
       if (this.gameRenderState.shouldRenderLevel) {
          this.preparePostEffects(this.gameRenderState.requestedPostEffects);
@@ -462,6 +458,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
          this.applyPostEffects();
          profiler.pop();
       } else {
+         RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(this.mainRenderTarget.getColorTexture(), this.gameRenderState.guiRenderState.clearColorOverride, this.mainRenderTarget.getDepthTexture(), 0.0);
          this.preparePostEffects(Collections.emptyList());
       }
 
@@ -627,7 +624,6 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
       }
 
       projectionMatrix.mul(bobStack.last().pose());
-      float worldPartialTicks = this.gameRenderState.levelRenderState.worldPartialTicks;
       float screenEffectScale = optionsState.screenEffectScale;
       float portalIntensity = playerState.portalEffectIntensity;
       float nauseaIntensity = playerState.nauseaEffectIntensity;
@@ -645,11 +641,10 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
       RenderSystem.setProjectionMatrix(this.levelProjectionMatrixBuffer.getBuffer(projectionMatrix), ProjectionType.PERSPECTIVE);
       profiler.popPush("fog");
       this.fogRenderer.updateBuffer(cameraState.fogData);
-      GpuBufferSlice terrainFog = this.fogRenderer.getBuffer(FogRenderer.FogMode.WORLD);
+      GpuBufferSlice fogBuffer = this.fogRenderer.getBuffer(FogRenderer.FogMode.WORLD);
       profiler.popPush("level");
-      boolean shouldCreateBossFog = this.minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
       boolean consistentDepthRequired = !this.appliedPostEffects.isEmpty();
-      this.minecraft.levelRenderer.render(this.resourcePool, renderOutline, cameraState, terrainFog, cameraState.fogData.color, !shouldCreateBossFog, consistentDepthRequired);
+      this.minecraft.levelRenderer.render(this.resourcePool, renderOutline, cameraState, fogBuffer, consistentDepthRequired);
       this.render3dHud(cameraState, playerState, optionsState, consistentDepthRequired);
    }
 
@@ -667,7 +662,7 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
 
       try (FeatureRenderDispatcher.PreparedFrame frame = this.featureRenderDispatcher.prepareFrame(this.handAndScreenSubmitNodeStorage)) {
          if (!frame.isEmpty()) {
-            try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Screen effects", this.mainRenderTarget.getColorTextureView(), Optional.empty(), depthTextureView, OptionalDouble.empty())) {
+            try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Screen effects", RenderPassLayouts.COLOR_DEPTH, this.mainRenderTarget.getColorTextureView(), depthTextureView)) {
                RenderSystem.bindDefaultUniforms(renderPass);
                FeatureRenderDispatcher.renderAllFeatures(renderPass, frame);
             }
@@ -687,12 +682,11 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
    }
 
    private void integrate3DHudDepth() {
-      RenderPassDescriptor integrateDepthDescriptor = RenderPassDescriptor.builder(() -> "Integrate 3d hud depth").withDepthAttachment(this.mainRenderTarget.getDepthTextureView()).build();
       GpuSampler nearestSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
 
-      try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(integrateDepthDescriptor)) {
+      try (RenderPass renderPass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(() -> "Integrate 3d hud depth", RenderPassLayouts.DEPTH_ONLY, this.mainRenderTarget.getDepthTextureView())) {
          renderPass.setUniform("InSampler", this.hud3DTarget.getDepthTextureView(), nearestSampler);
-         renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.INTEGRATE_DEPTH));
+         renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.INTEGRATE_DEPTH, renderPass.activeSubpass()));
          renderPass.draw(3, 1, 0, 0);
       }
 
@@ -708,37 +702,12 @@ public class GameRenderer implements AutoCloseable, TrackedWaypoint.Projector, R
       windowState.isMinimized = window.isIconified();
    }
 
-   private void extractOptions() {
-      OptionsRenderState optionsState = this.gameRenderState.optionsRenderState;
-      Options options = this.minecraft.options;
-      optionsState.cloudRange = (Integer)options.cloudRange().get();
-      optionsState.cutoutLeaves = (Boolean)options.cutoutLeaves().get();
-      optionsState.improvedTransparency = (Boolean)options.improvedTransparency().get();
-      optionsState.ambientOcclusion = (Boolean)options.ambientOcclusion().get();
-      optionsState.menuBackgroundBlurriness = options.getMenuBackgroundBlurriness();
-      optionsState.panoramaSpeed = (Double)options.panoramaSpeed().get();
-      optionsState.maxAnisotropyValue = options.maxAnisotropyValue();
-      optionsState.textureFiltering = (TextureFilteringMethod)options.textureFiltering().get();
-      optionsState.bobView = (Boolean)options.bobView().get();
-      optionsState.screenEffectScale = ((Double)options.screenEffectScale().get()).floatValue();
-      optionsState.glintSpeed = (Double)options.glintSpeed().get();
-      optionsState.glintStrength = (Double)options.glintStrength().get();
-      optionsState.damageTiltStrength = (Double)options.damageTiltStrength().get();
-      optionsState.backgroundForChatOnly = (Boolean)options.backgroundForChatOnly().get();
-      optionsState.textBackgroundOpacity = ((Double)options.textBackgroundOpacity().get()).floatValue();
-      optionsState.cloudStatus = options.getCloudStatus();
-      optionsState.cameraType = options.getCameraType();
-      optionsState.renderDistance = options.getEffectiveRenderDistance();
-      optionsState.chunkSectionFadeInTime = (Double)options.chunkSectionFadeInTime().get();
-      optionsState.prioritizeChunkUpdates = (PrioritizeChunkUpdates)options.prioritizeChunkUpdates().get();
-      optionsState.fov = (Integer)options.fov().get();
-   }
-
    private void extractCamera(final DeltaTracker deltaTracker, final float worldPartialTicks) {
       CameraRenderState cameraState = this.gameRenderState.levelRenderState.cameraRenderState;
       this.mainCamera.extractRenderState(cameraState, deltaTracker);
-      cameraState.fogType = this.mainCamera.getFluidInCamera();
-      cameraState.fogData = this.fogRenderer.setupFog(this.mainCamera, this.minecraft.options.getEffectiveRenderDistance(), deltaTracker, this.bossOverlayWorldDarkening(worldPartialTicks), this.minecraft.level);
+      cameraState.fogType = this.mainCamera.getFogType();
+      boolean shouldCreateBossFog = this.minecraft.gui.hud.getBossOverlay().shouldCreateWorldFog();
+      cameraState.fogData = this.fogRenderer.setupFog(this.mainCamera, this.minecraft.options.getEffectiveRenderDistance(), deltaTracker, this.bossOverlayWorldDarkening(worldPartialTicks), this.minecraft.level, shouldCreateBossFog);
    }
 
    public void resetData() {

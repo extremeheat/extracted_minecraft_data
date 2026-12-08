@@ -7,6 +7,7 @@ import com.mojang.datafixers.schemas.Schema;
 import com.mojang.datafixers.types.Type;
 import com.mojang.serialization.Dynamic;
 import java.util.Optional;
+import net.minecraft.util.datafix.ExtraDataFixUtils;
 import org.jspecify.annotations.Nullable;
 
 public abstract class DataComponentRemainderFix extends DataFix {
@@ -20,14 +21,20 @@ public abstract class DataComponentRemainderFix extends DataFix {
 
    public DataComponentRemainderFix(final Schema outputSchema, final String name, final String componentId, final String newComponentId) {
       super(outputSchema, false);
-      this.name = name;
-      this.componentId = componentId;
-      this.newComponentId = newComponentId;
+      if (componentId.equals("minecraft:tooltip_display")) {
+         throw new IllegalArgumentException("Cannot fix minecraft:tooltip_display");
+      } else {
+         this.name = name;
+         this.componentId = componentId;
+         this.newComponentId = newComponentId;
+      }
    }
 
    public final TypeRewriteRule makeRule() {
+      ExtraDataFixUtils.ComponentIdManipulator componentRenamer = ExtraDataFixUtils.ComponentIdManipulator.rename(this.componentId, this.newComponentId);
       Type<?> dataComponentsType = this.getInputSchema().getType(References.DATA_COMPONENTS);
       return this.fixTypeEverywhereTyped(this.name, dataComponentsType, (components) -> components.update(DSL.remainderFinder(), (remainder) -> {
+            remainder = ExtraDataFixUtils.fixComponentsIds(remainder, componentRenamer, false);
             Optional<? extends Dynamic<?>> component = remainder.get(this.componentId).result();
             if (component.isEmpty()) {
                return remainder;

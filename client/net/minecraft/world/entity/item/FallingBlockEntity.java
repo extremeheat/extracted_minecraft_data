@@ -5,7 +5,7 @@ import java.util.function.Predicate;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
@@ -98,7 +98,7 @@ public class FallingBlockEntity extends Entity {
    }
 
    public static FallingBlockEntity fall(final Level level, final BlockPos pos, final BlockState state) {
-      FallingBlockEntity entity = new FallingBlockEntity(level, (double)pos.getX() + 0.5, (double)pos.getY(), (double)pos.getZ() + 0.5, state.hasProperty(BlockStateProperties.WATERLOGGED) ? (BlockState)state.setValue(BlockStateProperties.WATERLOGGED, false) : state);
+      FallingBlockEntity entity = new FallingBlockEntity(level, (double)pos.getX() + 0.5, (double)pos.getY(), (double)pos.getZ() + 0.5, (BlockState)state.trySetValue(BlockStateProperties.WATERLOGGED, false));
       level.setBlockAndUpdate(pos, state.getFluidState().createLegacyBlock());
       level.addFreshEntity(entity);
       return entity;
@@ -183,7 +183,7 @@ public class FallingBlockEntity extends Entity {
                         boolean wouldContinueFalling = FallingBlock.isFree(this.level().getBlockState(pos.below())) && (!isConcrete || !isStuckInWater);
                         boolean wouldSurvive = this.blockState.canSurvive(this.level(), pos) && !wouldContinueFalling;
                         if (mayReplace && wouldSurvive) {
-                           if (this.blockState.hasProperty(BlockStateProperties.WATERLOGGED) && this.level().getFluidState(pos).is(Fluids.WATER)) {
+                           if (this.blockState.hasProperty(BlockStateProperties.WATERLOGGED) && this.level().getFluidState(pos).isSourceOfType(Fluids.WATER)) {
                               this.blockState = (BlockState)this.blockState.setValue(BlockStateProperties.WATERLOGGED, true);
                            }
 
@@ -200,12 +200,12 @@ public class FallingBlockEntity extends Entity {
                                  BlockEntity blockEntity = this.level().getBlockEntity(pos);
                                  if (blockEntity != null) {
                                     try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(blockEntity.problemPath(), LOGGER)) {
-                                       RegistryAccess registryAccess = this.level().registryAccess();
+                                       HolderGetter.Provider registryAccess = this.level().registryAccess();
                                        TagValueOutput output = TagValueOutput.createWithContext(reporter, registryAccess);
                                        blockEntity.saveWithoutMetadata((ValueOutput)output);
                                        CompoundTag merged = output.buildResult();
                                        this.blockData.forEach((name, tag) -> merged.put(name, tag.copy()));
-                                       blockEntity.loadWithComponents(TagValueInput.create(reporter, registryAccess, merged));
+                                       blockEntity.loadWithComponents(TagValueInput.create(reporter, (HolderGetter.Provider)registryAccess, merged));
                                     } catch (Exception e) {
                                        LOGGER.error("Failed to load block entity from falling block", e);
                                     }

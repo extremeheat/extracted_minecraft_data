@@ -13,7 +13,8 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
+import net.minecraft.core.HolderGetter;
+import net.minecraft.core.dispenser.DropItemDispenseBehavior;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.SimpleParticleType;
@@ -166,7 +167,7 @@ public final class TrialSpawner {
       SpawnData nextSpawnData = this.data.getOrCreateNextSpawnData(this, level.getRandom());
 
       try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(() -> "spawner@" + String.valueOf(spawnerPos), LOGGER)) {
-         ValueInput input = TagValueInput.create(reporter, level.registryAccess(), nextSpawnData.entityToSpawn());
+         ValueInput input = TagValueInput.create(reporter, (HolderGetter.Provider)level.registryAccess(), nextSpawnData.entityToSpawn());
          Optional<EntityType<?>> entityType = EntityType.by(input);
          if (entityType.isEmpty()) {
             return Optional.empty();
@@ -240,7 +241,7 @@ public final class TrialSpawner {
 
          while(var7.hasNext()) {
             ItemStack item = (ItemStack)var7.next();
-            DefaultDispenseItemBehavior.spawnItem(level, item, 2, Direction.UP, Vec3.atBottomCenterOf(pos).relative(Direction.UP, 1.2));
+            DropItemDispenseBehavior.spawnItem(level, item, 2, Direction.UP, Vec3.atBottomCenterOf(pos).relative(Direction.UP, 1.2));
          }
 
          level.levelEvent(3014, pos, 0);

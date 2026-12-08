@@ -1,6 +1,5 @@
 package net.minecraft.util;
 
-import [Ljava.lang.Object;;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.Arrays;
@@ -41,7 +40,7 @@ public class ByIdMap {
       if (length == 0) {
          throw new IllegalArgumentException("Empty value list");
       } else {
-         T[] result = (T[])((Object[])((Object;)values).clone());
+         T[] result = (T[])((Object[])values.clone());
          Arrays.fill(result, (Object)null);
 
          for(T value : values) {
@@ -81,7 +80,7 @@ public class ByIdMap {
             var10000 = (id) -> sortedValues[Mth.positiveModulo(id, length)];
             break;
          case 2:
-            var10000 = (id) -> sortedValues[Mth.clamp(id, 0, length - 1)];
+            var10000 = (id) -> sortedValues[Math.clamp((long)id, 0, length - 1)];
             break;
          default:
             throw new MatchException((String)null, (Throwable)null);

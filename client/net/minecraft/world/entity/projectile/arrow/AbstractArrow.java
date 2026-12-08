@@ -1,6 +1,5 @@
 package net.minecraft.world.entity.projectile.arrow;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.util.ArrayList;
@@ -308,16 +307,6 @@ public abstract class AbstractArrow extends Projectile {
       this.setDeltaMovement(movement.scale((double)inertia));
    }
 
-   private void addBubbleParticles(final Vec3 position) {
-      Vec3 movement = this.getDeltaMovement();
-
-      for(int i = 0; i < 4; ++i) {
-         float s = 0.25F;
-         this.level().addParticle(ParticleTypes.BUBBLE, position.x - movement.x * 0.25, position.y - movement.y * 0.25, position.z - movement.z * 0.25, movement.x, movement.y, movement.z);
-      }
-
-   }
-
    protected double getDefaultGravity() {
       return 0.05;
    }
@@ -409,14 +398,14 @@ public abstract class AbstractArrow extends Projectile {
          }
       }
 
-      int damage = Mth.ceil(Mth.clamp((double)pow * arrowDamage, 0.0, 2.147483647E9));
+      int damage = Mth.ceil(Math.clamp((double)pow * arrowDamage, 0.0, 2.147483647E9));
       if (this.getPierceLevel() > 0) {
          if (this.piercingIgnoreEntityIds == null) {
             this.piercingIgnoreEntityIds = new IntOpenHashSet(5);
          }
 
          if (this.piercedAndKilledEntities == null) {
-            this.piercedAndKilledEntities = Lists.newArrayListWithCapacity(5);
+            this.piercedAndKilledEntities = new ArrayList(5);
          }
 
          if (this.piercingIgnoreEntityIds.size() >= this.getPierceLevel() + 1) {

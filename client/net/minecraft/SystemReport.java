@@ -18,7 +18,6 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
-import oshi.SystemInfo;
 import oshi.hardware.CentralProcessor;
 import oshi.hardware.GlobalMemory;
 import oshi.hardware.GraphicsCard;
@@ -27,20 +26,31 @@ import oshi.hardware.PhysicalMemory;
 import oshi.hardware.VirtualMemory;
 import oshi.software.os.OSProcess;
 import oshi.software.os.OperatingSystem;
+import oshi.spi.SystemInfoFactory;
+import oshi.spi.SystemInfoProvider;
 
 public class SystemReport {
    public static final long BYTES_PER_MEBIBYTE = 1048576L;
    private static final long ONE_GIGA = 1000000000L;
    private static final Logger LOGGER = LogUtils.getLogger();
+   private static String versionName = "Unknown";
+   private static String versionId = "Unknown";
+   private static String debugFlagPrefix = "MC_DEBUG_";
    private static final String OPERATING_SYSTEM;
    private static final String JAVA_VERSION;
    private static final String JAVA_VM_VERSION;
    private final List<CrashReportCategory.Entry> entries = new ArrayList();
 
+   public static void setVersionDetails(final String name, final String id, final String debugPrefix) {
+      versionName = name;
+      versionId = id;
+      debugFlagPrefix = debugPrefix;
+   }
+
    public SystemReport() {
       super();
-      this.setDetail("Minecraft Version", (CrashReportDetail)(() -> SharedConstants.getCurrentVersion().name()));
-      this.setDetail("Minecraft Version ID", (CrashReportDetail)(() -> SharedConstants.getCurrentVersion().id()));
+      this.setDetail("Minecraft Version", versionName);
+      this.setDetail("Minecraft Version ID", versionId);
       this.setDetail("Operating System", OPERATING_SYSTEM);
       this.setDetail("Java Version", JAVA_VERSION);
       this.setDetail("Java VM Version", JAVA_VM_VERSION);
@@ -57,10 +67,10 @@ public class SystemReport {
       this.setDetail("Memory (heap)", (CrashReportDetail)(() -> printMemoryUsage(ManagementFactory.getMemoryMXBean().getHeapMemoryUsage())));
       this.setDetail("Memory (non-heap)", (CrashReportDetail)(() -> printMemoryUsage(ManagementFactory.getMemoryMXBean().getNonHeapMemoryUsage())));
       this.setDetail("CPUs", (CrashReportDetail)(() -> String.valueOf(Runtime.getRuntime().availableProcessors())));
-      this.ignoreErrors("hardware", () -> this.putHardware(new SystemInfo()));
-      this.ignoreErrors("software", () -> this.putSoftware(new SystemInfo()));
+      this.ignoreErrors("hardware", () -> this.putHardware(SystemInfoFactory.create()));
+      this.ignoreErrors("software", () -> this.putSoftware(SystemInfoFactory.create()));
       this.setDetail("JVM Flags", (CrashReportDetail)(() -> printJvmFlags((arg) -> arg.startsWith("-X"))));
-      this.setDetail("Debug Flags", (CrashReportDetail)(() -> printJvmFlags((arg) -> arg.startsWith("-DMC_DEBUG_"))));
+      this.setDetail("Debug Flags", (CrashReportDetail)(() -> printJvmFlags((arg) -> arg.startsWith("-D" + debugFlagPrefix))));
    }
 
    private static String printMemoryUsage(final MemoryUsage memoryUsage) {
@@ -87,7 +97,7 @@ public class SystemReport {
 
    }
 
-   private void putHardware(final SystemInfo systemInfo) {
+   private void putHardware(final SystemInfoProvider systemInfo) {
       HardwareAbstractionLayer hardware = systemInfo.getHardware();
       this.ignoreErrors("processor", () -> this.putProcessor(hardware.getProcessor()));
       this.ignoreErrors("graphics", () -> this.putGraphics(hardware.getGraphicsCards()));
@@ -95,7 +105,7 @@ public class SystemReport {
       this.ignoreErrors("storage", this::putStorage);
    }
 
-   private void putSoftware(final SystemInfo systemInfo) {
+   private void putSoftware(final SystemInfoProvider systemInfo) {
       OperatingSystem os = systemInfo.getOperatingSystem();
       Objects.requireNonNull(os);
       this.setDetail("Operating System Version", os::toString);
@@ -199,7 +209,8 @@ public class SystemReport {
          return String.format(Locale.ROOT, "Uptime: %.0fs, user: %.0fs (%.2f%%), kernel: %.0fs (%.2f%%), total: %.0fs (%.2f%%)", upTimeSeconds, userTimeSeconds, userTimeSeconds / upTimeSeconds * 100.0, kernelTimeSeconds, kernelTimeSeconds / upTimeSeconds * 100.0, totalTimeSeconds, totalTimeSeconds / upTimeSeconds * 100.0);
       }));
       this.setDetail("Process Virtual Size (MiB)", (CrashReportDetail)(() -> String.format(Locale.ROOT, "%.2f", sizeInMiB(process.getVirtualSize()))));
-      this.setDetail("Process Resident Size (MiB)", (CrashReportDetail)(() -> String.format(Locale.ROOT, "%.2f", sizeInMiB(process.getResidentSetSize()))));
+      this.setDetail("Process Resident Size (MiB)", (CrashReportDetail)(() -> String.format(Locale.ROOT, "%.2f", sizeInMiB(process.getResidentMemory()))));
+      this.setDetail("Process Resident Private Size (MiB)", (CrashReportDetail)(() -> String.format(Locale.ROOT, "%.2f", sizeInMiB(process.getPrivateResidentMemory()))));
    }
 
    private void putSpaceForProperty(final String env) {

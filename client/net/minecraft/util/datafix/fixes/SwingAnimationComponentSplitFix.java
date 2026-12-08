@@ -4,8 +4,8 @@ import com.mojang.datafixers.DSL;
 import com.mojang.datafixers.DataFix;
 import com.mojang.datafixers.TypeRewriteRule;
 import com.mojang.datafixers.schemas.Schema;
-import com.mojang.serialization.Dynamic;
-import java.util.Optional;
+import java.util.stream.Stream;
+import net.minecraft.util.datafix.ExtraDataFixUtils;
 
 public class SwingAnimationComponentSplitFix extends DataFix {
    public SwingAnimationComponentSplitFix(final Schema outputSchema) {
@@ -13,14 +13,7 @@ public class SwingAnimationComponentSplitFix extends DataFix {
    }
 
    protected TypeRewriteRule makeRule() {
-      return this.fixTypeEverywhereTyped("SwingAnimationComponentSplitFix", this.getInputSchema().getType(References.DATA_COMPONENTS), (input) -> input.update(DSL.remainderFinder(), (tag) -> {
-            Optional<? extends Dynamic<?>> swingAnimationOpt = tag.get("minecraft:swing_animation").result();
-            if (swingAnimationOpt.isPresent()) {
-               Dynamic<?> swingAnimation = (Dynamic)swingAnimationOpt.get();
-               return tag.remove("minecraft:swing_animation").set("minecraft:attack_animation", swingAnimation).set("minecraft:interact_animation", swingAnimation);
-            } else {
-               return tag;
-            }
-         }));
+      ExtraDataFixUtils.ComponentIdManipulator componentSpliter = (componentName) -> componentName.equals("minecraft:swing_animation") ? Stream.of("minecraft:attack_animation", "minecraft:interact_animation") : Stream.of(componentName);
+      return this.fixTypeEverywhereTyped("SwingAnimationComponentSplitFix", this.getInputSchema().getType(References.DATA_COMPONENTS), (input) -> input.update(DSL.remainderFinder(), (tag) -> ExtraDataFixUtils.fixComponentsIds(tag, componentSpliter, true)));
    }
 }

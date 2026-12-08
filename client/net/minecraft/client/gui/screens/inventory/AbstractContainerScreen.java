@@ -1,22 +1,28 @@
 package net.minecraft.client.gui.screens.inventory;
 
-import com.google.common.collect.Sets;
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.BundleMouseActions;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.ItemSlotMouseAction;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.input.MouseButtonInfo;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -26,33 +32,61 @@ import org.jspecify.annotations.Nullable;
 
 public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> extends Screen implements MenuAccess<T> {
    public static final Identifier INVENTORY_LOCATION = Identifier.withDefaultNamespace("textures/gui/container/inventory.png");
-   private static final Identifier SLOT_HIGHLIGHT_BACK_SPRITE = Identifier.withDefaultNamespace("container/slot_highlight_back");
-   private static final Identifier SLOT_HIGHLIGHT_FRONT_SPRITE = Identifier.withDefaultNamespace("container/slot_highlight_front");
+   public static final int RECIPE_BOOK_TAB_GROUP = 0;
+   public static final int EQUIPMENT_TAB_GROUP = 1;
+   public static final int CONTAINER_TAB_GROUP = 2;
+   public static final int BEFORE_INPUT_TAB_GROUP = 3;
+   public static final int INPUT_TAB_GROUP = 4;
+   public static final int SECOND_INPUT_TAB_GROUP = 5;
+   public static final int FUEL_TAB_GROUP = 6;
+   public static final int BETWEEN_INPUT_OUTPUT_TAB_GROUP = 7;
+   public static final int RESULT_TAB_GROUP = 8;
+   public static final int AFTER_RESULT_TAB_GROUP = 9;
+   public static final int INVENTORY_TAB_GROUP = 10;
+   public static final int HOTBAR_TAB_GROUP = 11;
+   private static final Component EQUIPMENT_GROUP_NAME = Component.translatable("narration.slot_group.equipment");
+   private static final Component INPUT_GROUP_NAME = Component.translatable("narration.slot_group.input");
+   private static final Component SECOND_INPUT_GROUP_NAME = Component.translatable("narration.slot_group.second_input");
+   private static final Component FUEL_GROUP_NAME = Component.translatable("narration.slot_group.fuel");
+   private static final Component RESULT_GROUP_NAME = Component.translatable("narration.slot_group.result");
+   private static final Component INVENTORY_GROUP_NAME = Component.translatable("narration.slot_group.inventory");
+   private static final Component HOTBAR_GROUP_NAME = Component.translatable("narration.slot_group.hotbar");
+   private static final Component DESTROY_ITEM_GROUP_NAME = Component.translatable("inventory.binSlot");
    protected static final int BACKGROUND_TEXTURE_WIDTH = 256;
    protected static final int BACKGROUND_TEXTURE_HEIGHT = 256;
    protected static final int DEFAULT_IMAGE_WIDTH = 176;
    protected static final int DEFAULT_IMAGE_HEIGHT = 166;
+   private static final long DOUBLE_KEY_PRESS_THRESHOLD_MS = 250L;
+   private static final int KEYBOARD_CARRIED_ITEM_OFFSET = 2;
+   private static final float KEYBOARD_CARRIED_ITEM_SMOOTHING_MS = 50.0F;
    protected final int imageWidth;
    protected final int imageHeight;
    protected int titleLabelX;
    protected int titleLabelY;
    protected int inventoryLabelX;
    protected int inventoryLabelY;
-   private final List<ItemSlotMouseAction> itemSlotMouseActions;
    protected final T menu;
    protected final Component playerInventoryTitle;
-   protected @Nullable Slot hoveredSlot;
-   private @Nullable Slot lastClickSlot;
+   private final List<SlotGroup> slotGroups;
+   private @Nullable SlotWidget lastClickSlotWidget;
+   private @Nullable SlotWidget lastKeyPressedSlotWidget;
    protected int leftPos;
    protected int topPos;
-   protected final Set<Slot> quickCraftSlots;
-   protected boolean isQuickCrafting;
+   protected final Set<SlotWidget> quickCraftSlots;
+   private boolean isQuickCrafting;
    private int quickCraftingType;
-   private @MouseButtonInfo.MouseButton int quickCraftingButton;
+   private int quickCraftingButton;
    private boolean skipNextRelease;
    private int quickCraftingRemainder;
    private boolean doubleclick;
+   private boolean doubleKeyPress;
+   private long lastKeyPressTime;
+   private @InputConstants.Value int lastKeyPressed;
    private ItemStack lastQuickMoved;
+   private boolean carriedItemAnimStarted;
+   private float carriedItemAnimX;
+   private float carriedItemAnimY;
+   private long carriedItemAnimTime;
 
    public AbstractContainerScreen(final T menu, final Inventory inventory, final Component title) {
       this(menu, inventory, title, 176, 166);
@@ -60,7 +94,8 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
 
    public AbstractContainerScreen(final T menu, final Inventory inventory, final Component title, final int imageWidth, final int imageHeight) {
       super(title);
-      this.quickCraftSlots = Sets.newHashSet();
+      this.slotGroups = new ArrayList();
+      this.quickCraftSlots = new HashSet();
       this.lastQuickMoved = ItemStack.EMPTY;
       this.menu = menu;
       this.playerInventoryTitle = inventory.getDisplayName();
@@ -71,192 +106,232 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
       this.titleLabelY = 6;
       this.inventoryLabelX = 8;
       this.inventoryLabelY = imageHeight - 94;
-      this.itemSlotMouseActions = new ArrayList();
+   }
+
+   private boolean isQuickCrafting() {
+      return this.isQuickCrafting;
+   }
+
+   private void setQuickCrafting(final boolean isQuickCrafting) {
+      this.isQuickCrafting = isQuickCrafting;
    }
 
    protected void init() {
       this.leftPos = (this.width - this.imageWidth) / 2;
       this.topPos = (this.height - this.imageHeight) / 2;
-      this.itemSlotMouseActions.clear();
-      this.addItemSlotMouseAction(new BundleMouseActions(this.minecraft));
+      this.updateSlotWidgets();
    }
 
-   protected void addItemSlotMouseAction(final ItemSlotMouseAction itemSlotMouseAction) {
-      this.itemSlotMouseActions.add(itemSlotMouseAction);
-   }
+   protected void updateSlotWidgets() {
+      List<SlotWidget> widgets = new ArrayList();
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      this.extractContents(graphics, mouseX, mouseY, a);
-      this.extractCarriedItem(graphics, mouseX, mouseY);
-      this.extractTooltip(graphics, mouseX, mouseY);
-   }
-
-   public void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      int xo = this.leftPos;
-      int yo = this.topPos;
-      super.extractRenderState(graphics, mouseX, mouseY, a);
-      graphics.pose().pushMatrix();
-      graphics.pose().translate((float)xo, (float)yo);
-      this.extractLabels(graphics, mouseX, mouseY);
-      Slot previouslyHoveredSlot = this.hoveredSlot;
-      this.hoveredSlot = this.getHoveredSlot((double)mouseX, (double)mouseY);
-      this.extractSlotHighlightBack(graphics);
-      this.extractSlots(graphics, mouseX, mouseY);
-      this.extractSlotHighlightFront(graphics);
-      if (previouslyHoveredSlot != null && previouslyHoveredSlot != this.hoveredSlot) {
-         this.onStopHovering(previouslyHoveredSlot);
+      for(Slot slot : this.menu.slots) {
+         widgets.add(new SlotWidget(slot, this.minecraft, this.imageWidth, this.leftPos, this.topPos, SlotWidget.defaultTooltip(this.minecraft)));
       }
 
-      graphics.pose().popMatrix();
+      this.setSlotWidgets(widgets);
    }
 
-   public void extractCarriedItem(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
+   protected final void setSlotWidgets(final List<SlotWidget> widgets) {
+      this.slotGroups.forEach((x$0) -> this.removeWidget(x$0));
+      this.slotGroups.clear();
+      Map<Slot.Section, List<SlotWidget>> slotsBySection = new EnumMap(Slot.Section.class);
+
+      for(SlotWidget widget : widgets) {
+         ((List)slotsBySection.computeIfAbsent(widget.slot().getSection(), (var0) -> new ArrayList())).add(widget);
+      }
+
+      for(Slot.Section section : slotsBySection.keySet()) {
+         List<SlotWidget> sectionSlots = (List)slotsBySection.get(section);
+         SlotGroup group = (SlotGroup)this.addWidget(new SlotGroup(this.getSlotGroupName(section), sectionSlots));
+         group.setTabOrderGroup(this.getTabOrderGroup(section));
+         this.slotGroups.add(group);
+      }
+
+   }
+
+   private Component getSlotGroupName(final Slot.Section section) {
+      Component var10000;
+      switch (section) {
+         case EQUIPMENT -> var10000 = EQUIPMENT_GROUP_NAME;
+         case CONTAINER -> var10000 = this.getTitle();
+         case INPUT -> var10000 = INPUT_GROUP_NAME;
+         case SECOND_INPUT -> var10000 = SECOND_INPUT_GROUP_NAME;
+         case FUEL -> var10000 = FUEL_GROUP_NAME;
+         case RESULT -> var10000 = RESULT_GROUP_NAME;
+         case INVENTORY -> var10000 = INVENTORY_GROUP_NAME;
+         case HOTBAR -> var10000 = HOTBAR_GROUP_NAME;
+         case DESTROY_ITEM -> var10000 = DESTROY_ITEM_GROUP_NAME;
+         default -> throw new MatchException((String)null, (Throwable)null);
+      }
+
+      return var10000;
+   }
+
+   protected int getTabOrderGroup(final Slot.Section section) {
+      byte var10000;
+      switch (section) {
+         case EQUIPMENT:
+            var10000 = 1;
+            break;
+         case CONTAINER:
+            var10000 = 2;
+            break;
+         case INPUT:
+            var10000 = 4;
+            break;
+         case SECOND_INPUT:
+            var10000 = 5;
+            break;
+         case FUEL:
+            var10000 = 6;
+            break;
+         case RESULT:
+            var10000 = 8;
+            break;
+         case INVENTORY:
+            var10000 = 10;
+            break;
+         case HOTBAR:
+         case DESTROY_ITEM:
+            var10000 = 11;
+            break;
+         default:
+            throw new MatchException((String)null, (Throwable)null);
+      }
+
+      return var10000;
+   }
+
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      this.extractContents(graphics);
+      this.extractCarriedItem(graphics);
+   }
+
+   public void extractContents(final GuiGraphicsExtractor graphics) {
+      int xo = this.leftPos;
+      int yo = this.topPos;
+      super.extractRenderState(graphics);
+      graphics.pose().pushMatrix();
+      graphics.pose().translate((float)xo, (float)yo);
+      this.extractLabels(graphics);
+      graphics.pose().popMatrix();
+      this.extractSlots(graphics);
+   }
+
+   public void updateScreenPositions() {
+      this.slotGroups.forEach((group) -> group.updateX(this.leftPos));
+   }
+
+   public void extractCarriedItem(final GuiGraphicsExtractor graphics) {
       ItemStack carried = this.menu.getCarried();
       if (!carried.isEmpty()) {
          int xOffset = 8;
          int yOffset = 8;
-         String itemCount = null;
-         if (this.isQuickCrafting && this.quickCraftSlots.size() > 1) {
+         if (this.isQuickCrafting() && this.quickCraftSlots.size() > 1) {
             carried = carried.copyWithCount(this.quickCraftingRemainder);
-            if (carried.isEmpty()) {
-               itemCount = String.valueOf(ChatFormatting.YELLOW) + "0";
+         }
+
+         int x;
+         int y;
+         label27: {
+            graphics.nextStratum();
+            ComponentPath currentFocusPath = this.getCurrentFocusPath();
+            if (this.minecraft.getLastInputType().isKeyboard() && currentFocusPath != null) {
+               GuiEventListener var9 = currentFocusPath.leafComponent();
+               if (var9 instanceof AbstractWidget) {
+                  AbstractWidget widget = (AbstractWidget)var9;
+                  float targetX = (float)(widget.getX() + 2);
+                  float targetY = (float)(widget.getY() - 2);
+                  long now = Util.getMillis();
+                  if (this.carriedItemAnimStarted) {
+                     float lerpFactor = 1.0F - (float)Math.exp((double)((float)(-(now - this.carriedItemAnimTime)) / 50.0F));
+                     this.carriedItemAnimX = Mth.lerp(lerpFactor, this.carriedItemAnimX, targetX);
+                     this.carriedItemAnimY = Mth.lerp(lerpFactor, this.carriedItemAnimY, targetY);
+                  } else {
+                     this.carriedItemAnimX = targetX;
+                     this.carriedItemAnimY = targetY;
+                     this.carriedItemAnimStarted = true;
+                  }
+
+                  this.carriedItemAnimTime = now;
+                  x = Math.round(this.carriedItemAnimX);
+                  y = Math.round(this.carriedItemAnimY);
+                  break label27;
+               }
+            }
+
+            this.carriedItemAnimStarted = false;
+            x = graphics.mouseX() - 8;
+            y = graphics.mouseY() - 8;
+         }
+
+         this.extractFloatingItem(graphics, carried, x, y);
+      } else {
+         this.carriedItemAnimStarted = false;
+      }
+
+   }
+
+   protected void extractSlots(final GuiGraphicsExtractor graphics) {
+      for(SlotGroup group : this.slotGroups) {
+         for(SlotWidget slotWidget : group.children()) {
+            if (slotWidget.slot().isActive()) {
+               this.updateQuickCrafting(slotWidget);
             }
          }
 
-         graphics.nextStratum();
-         this.extractFloatingItem(graphics, carried, mouseX - 8, mouseY - 8, itemCount);
+         group.extractRenderState(graphics);
       }
 
    }
 
-   protected void extractSlots(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-      for(Slot slot : this.menu.slots) {
-         if (slot.isActive()) {
-            this.extractSlot(graphics, slot, mouseX, mouseY);
-         }
-      }
-
-   }
-
-   public boolean mouseScrolled(final double x, final double y, final double scrollX, final double scrollY) {
-      if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) {
-         for(ItemSlotMouseAction itemMouseAction : this.itemSlotMouseActions) {
-            if (itemMouseAction.matches(this.hoveredSlot) && itemMouseAction.onMouseScrolled(scrollX, scrollY, this.hoveredSlot.index, this.hoveredSlot.getItem())) {
-               return true;
-            }
-         }
-      }
-
-      return false;
-   }
-
-   private void extractSlotHighlightBack(final GuiGraphicsExtractor graphics) {
-      if (this.hoveredSlot != null && this.hoveredSlot.isHighlightable()) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)SLOT_HIGHLIGHT_BACK_SPRITE, this.hoveredSlot.x - 4, this.hoveredSlot.y - 4, 24, 24);
-      }
-
-   }
-
-   private void extractSlotHighlightFront(final GuiGraphicsExtractor graphics) {
-      if (this.hoveredSlot != null && this.hoveredSlot.isHighlightable()) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)SLOT_HIGHLIGHT_FRONT_SPRITE, this.hoveredSlot.x - 4, this.hoveredSlot.y - 4, 24, 24);
-      }
-
-   }
-
-   protected void extractTooltip(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY) {
-      if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) {
-         ItemStack item = this.hoveredSlot.getItem();
-         if (this.menu.getCarried().isEmpty() || this.showTooltipWithItemInHand(item)) {
-            graphics.setTooltipForNextFrame(this.font, this.getTooltipFromContainerItem(item), item.getTooltipImage(), mouseX, mouseY, (Identifier)item.get(DataComponents.TOOLTIP_STYLE), true);
-         }
-
-      }
-   }
-
-   private boolean showTooltipWithItemInHand(final ItemStack item) {
-      return (Boolean)item.getTooltipImage().map(ClientTooltipComponent::create).map(ClientTooltipComponent::showTooltipWithItemInHand).orElse(false);
-   }
-
-   protected List<Component> getTooltipFromContainerItem(final ItemStack itemStack) {
-      return getTooltipFromItem(this.minecraft, itemStack);
-   }
-
-   private void extractFloatingItem(final GuiGraphicsExtractor graphics, final ItemStack carried, final int x, final int y, final @Nullable String itemCount) {
+   private void extractFloatingItem(final GuiGraphicsExtractor graphics, final ItemStack carried, final int x, final int y) {
       graphics.item(carried, x, y);
-      graphics.itemDecorations(this.font, carried, x, y, itemCount);
+      graphics.itemDecorations(this.font, carried, x, y);
    }
 
-   protected void extractLabels(final GuiGraphicsExtractor graphics, final int xm, final int ym) {
+   protected void extractLabels(final GuiGraphicsExtractor graphics) {
       graphics.text(this.font, this.title, this.titleLabelX, this.titleLabelY, -12566464, false);
       graphics.text(this.font, this.playerInventoryTitle, this.inventoryLabelX, this.inventoryLabelY, -12566464, false);
    }
 
-   protected void extractSlot(final GuiGraphicsExtractor graphics, final Slot slot, final int mouseX, final int mouseY) {
-      int x = slot.x;
-      int y = slot.y;
-      ItemStack itemStack = slot.getItem();
-      boolean quickCraftStack = false;
-      boolean done = false;
+   private void updateQuickCrafting(final SlotWidget slotWidget) {
+      Slot slot = slotWidget.slot();
       ItemStack carried = this.menu.getCarried();
-      String itemCount = null;
-      if (this.isQuickCrafting && this.quickCraftSlots.contains(slot) && !carried.isEmpty()) {
-         if (this.quickCraftSlots.size() == 1) {
-            return;
-         }
-
+      if (this.isQuickCrafting() && this.quickCraftSlots.size() > 1 && this.quickCraftSlots.contains(slotWidget) && !carried.isEmpty()) {
          if (AbstractContainerMenu.canItemQuickReplace(slot, carried, true) && this.menu.canDragTo(slot)) {
-            quickCraftStack = true;
             int maxSize = Math.min(carried.getMaxStackSize(), slot.getMaxStackSize(carried));
             int carry = slot.getItem().isEmpty() ? 0 : slot.getItem().getCount();
             int newCount = AbstractContainerMenu.getQuickCraftPlaceCount(this.quickCraftSlots.size(), this.quickCraftingType, carried) + carry;
+            String overrideItemCount = null;
             if (newCount > maxSize) {
                newCount = maxSize;
                String var10000 = ChatFormatting.YELLOW.toString();
-               itemCount = var10000 + maxSize;
+               overrideItemCount = var10000 + maxSize;
             }
 
-            itemStack = carried.copyWithCount(newCount);
-         } else {
-            this.quickCraftSlots.remove(slot);
-            this.recalculateQuickCraftRemaining();
+            slotWidget.overrideItemToRender(carried.copyWithCount(newCount), overrideItemCount);
+            return;
          }
+
+         this.quickCraftSlots.remove(slotWidget);
+         this.recalculateQuickCraftRemaining();
       }
 
-      if (itemStack.isEmpty() && slot.isActive()) {
-         Identifier icon = slot.getNoItemIcon();
-         if (icon != null) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)icon, x, y, 16, 16);
-            done = true;
-         }
-      }
-
-      if (!done) {
-         if (quickCraftStack) {
-            graphics.fill(x, y, x + 16, y + 16, -2130706433);
-         }
-
-         int seed = slot.x + slot.y * this.imageWidth;
-         if (slot.isFake()) {
-            graphics.fakeItem(itemStack, x, y, seed);
-         } else {
-            graphics.item(itemStack, x, y, seed);
-         }
-
-         graphics.itemDecorations(this.font, itemStack, x, y, itemCount);
-      }
-
+      slotWidget.overrideItemToRender((ItemStack)null, (String)null);
    }
 
    private void recalculateQuickCraftRemaining() {
       ItemStack carried = this.menu.getCarried();
-      if (!carried.isEmpty() && this.isQuickCrafting) {
+      if (!carried.isEmpty() && this.isQuickCrafting()) {
          if (this.quickCraftingType == 2) {
             this.quickCraftingRemainder = carried.getMaxStackSize();
          } else {
             this.quickCraftingRemainder = carried.getCount();
 
-            for(Slot slot : this.quickCraftSlots) {
+            for(SlotWidget slotWidget : this.quickCraftSlots) {
+               Slot slot = slotWidget.slot();
                ItemStack slotItemStack = slot.getItem();
                int carry = slotItemStack.isEmpty() ? 0 : slotItemStack.getCount();
                int maxSize = Math.min(carried.getMaxStackSize(), slot.getMaxStackSize(carried));
@@ -268,18 +343,19 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
       }
    }
 
-   private @Nullable Slot getHoveredSlot(final double x, final double y) {
-      for(Slot slot : this.menu.slots) {
-         if (slot.isActive() && this.isHovering(slot, x, y)) {
-            return slot;
+   protected @Nullable SlotWidget getHoveredSlot() {
+      double mouseX = this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow());
+      double mouseY = this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow());
+
+      for(SlotGroup group : this.slotGroups) {
+         for(SlotWidget slotWidget : group.children()) {
+            if (slotWidget.isMouseOver(mouseX, mouseY)) {
+               return slotWidget;
+            }
          }
       }
 
       return null;
-   }
-
-   private void slotClicked(final Slot slot, final int slotId, final MouseButtonEvent event, final ContainerInput containerInput) {
-      this.slotClicked(slot, slotId, getContainerClickButton(event), containerInput);
    }
 
    private static int getContainerClickButton(final MouseButtonEvent event) {
@@ -293,161 +369,187 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
       return var10000;
    }
 
+   private static int getContainerClickButton(final KeyEvent event) {
+      return event.hasControlDown() ? 1 : 0;
+   }
+
    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-      if (super.mouseClicked(event, doubleClick)) {
+      boolean mouseClickedResult = super.mouseClicked(event, doubleClick);
+      boolean cloning = this.minecraft.options.keyPickItem.matchesMouse(event) && this.minecraft.player.hasInfiniteMaterials();
+      SlotWidget slotWidget = this.getHoveredSlot();
+      this.doubleclick = this.lastClickSlotWidget == slotWidget && doubleClick;
+      this.lastClickSlotWidget = slotWidget;
+      this.skipNextRelease = false;
+      if (!event.isLeftMouse() && !event.isRightMouse() && !cloning) {
+         return this.checkHotbarSwap((keyMapping) -> keyMapping.matchesMouse(event)) || mouseClickedResult;
+      } else if (this.isQuickCrafting()) {
          return true;
       } else {
-         boolean cloning = this.minecraft.options.keyPickItem.matchesMouse(event) && this.minecraft.player.hasInfiniteMaterials();
-         Slot slot = this.getHoveredSlot(event.x(), event.y());
-         this.doubleclick = this.lastClickSlot == slot && doubleClick;
-         this.skipNextRelease = false;
-         if (event.button() != 1 && event.button() != 3 && !cloning) {
-            this.checkHotbarMouseClicked(event);
+         int slotId;
+         if (this.hasClickedOutside(event.x(), event.y())) {
+            slotId = -999;
          } else {
-            int xo = this.leftPos;
-            int yo = this.topPos;
-            boolean clickedOutside = this.hasClickedOutside(event.x(), event.y(), xo, yo);
-            int slotId = -1;
-            if (slot != null) {
-               slotId = slot.index;
+            if (slotWidget == null) {
+               return true;
             }
 
-            if (clickedOutside) {
-               slotId = -999;
-            }
-
-            if (slotId != -1 && !this.isQuickCrafting) {
-               if (this.menu.getCarried().isEmpty()) {
-                  if (cloning) {
-                     this.slotClicked(slot, slotId, event, ContainerInput.CLONE);
-                  } else {
-                     boolean quickKey = slotId != -999 && event.hasShiftDown();
-                     ContainerInput containerInput = ContainerInput.PICKUP;
-                     if (quickKey) {
-                        this.lastQuickMoved = slot != null && slot.hasItem() ? slot.getItem().copy() : ItemStack.EMPTY;
-                        containerInput = ContainerInput.QUICK_MOVE;
-                     } else if (slotId == -999) {
-                        containerInput = ContainerInput.THROW;
-                     }
-
-                     this.slotClicked(slot, slotId, event, containerInput);
-                  }
-
-                  this.skipNextRelease = true;
-               } else {
-                  this.isQuickCrafting = true;
-                  this.quickCraftingButton = event.button();
-                  this.quickCraftSlots.clear();
-                  if (event.button() == 1) {
-                     this.quickCraftingType = 0;
-                  } else if (event.button() == 3) {
-                     this.quickCraftingType = 1;
-                  } else if (cloning) {
-                     this.quickCraftingType = 2;
-                  }
-               }
-            }
+            slotId = slotWidget.slot().index;
          }
 
-         this.lastClickSlot = slot;
+         if (this.menu.getCarried().isEmpty()) {
+            this.tryPickUpItem(slotWidget, slotId, getContainerClickButton(event), cloning, event.hasShiftDown());
+         } else {
+            this.setupQuickCrafting(event.isLeftMouse(), event.isRightMouse(), cloning, getContainerClickButton(event));
+         }
+
          return true;
       }
    }
 
-   private void checkHotbarMouseClicked(final MouseButtonEvent event) {
-      if (this.hoveredSlot != null && this.menu.getCarried().isEmpty()) {
-         if (this.minecraft.options.keySwapOffhand.matchesMouse(event)) {
-            this.slotClicked(this.hoveredSlot, this.hoveredSlot.index, 40, ContainerInput.SWAP);
-            return;
-         }
+   private void tryPickUpItem(final @Nullable SlotWidget slotWidget, final int slotId, final int button, final boolean cloning, final boolean hasShiftDown) {
+      ContainerInput containerInput;
+      if (cloning) {
+         containerInput = ContainerInput.CLONE;
+      } else if (slotId == -999) {
+         containerInput = ContainerInput.THROW;
+      } else if (hasShiftDown) {
+         containerInput = ContainerInput.QUICK_MOVE;
+      } else {
+         containerInput = ContainerInput.PICKUP;
+      }
 
-         for(int i = 0; i < 9; ++i) {
-            if (this.minecraft.options.keyHotbarSlots[i].matchesMouse(event)) {
-               this.slotClicked(this.hoveredSlot, this.hoveredSlot.index, i, ContainerInput.SWAP);
-            }
-         }
+      this.slotClicked(slotWidget, slotId, button, containerInput);
+      this.skipNextRelease = true;
+   }
+
+   private void setupQuickCrafting(final boolean shouldBeCharitable, final boolean shouldBeGreedy, final boolean cloning, final int button) {
+      this.setQuickCrafting(true);
+      this.quickCraftingButton = button;
+      this.quickCraftSlots.clear();
+      if (shouldBeGreedy) {
+         this.quickCraftingType = 1;
+      } else if (cloning) {
+         this.quickCraftingType = 2;
+      } else if (shouldBeCharitable) {
+         this.quickCraftingType = 0;
       }
 
    }
 
-   protected boolean hasClickedOutside(final double mx, final double my, final int xo, final int yo) {
-      return mx < (double)xo || my < (double)yo || mx >= (double)(xo + this.imageWidth) || my >= (double)(yo + this.imageHeight);
+   private boolean checkHotbarSwap(final Predicate<KeyMapping> matches) {
+      if (!this.menu.getCarried().isEmpty()) {
+         return false;
+      } else {
+         SlotWidget hoveredSlotWidget = this.getSlotWidgetToMove();
+         if (hoveredSlotWidget == null) {
+            return false;
+         } else {
+            Slot hoveredSlot = hoveredSlotWidget.slot();
+            if (matches.test(this.minecraft.options.keySwapOffhand)) {
+               this.slotClicked(hoveredSlotWidget, hoveredSlot.index, 40, ContainerInput.SWAP);
+               return true;
+            } else {
+               for(int i = 0; i < 9; ++i) {
+                  if (matches.test(this.minecraft.options.keyHotbarSlots[i])) {
+                     this.slotClicked(hoveredSlotWidget, hoveredSlot.index, i, ContainerInput.SWAP);
+                     return true;
+                  }
+               }
+
+               return false;
+            }
+         }
+      }
+   }
+
+   private @Nullable SlotWidget getSlotWidgetToMove() {
+      SlotWidget hoveredSlot = this.getHoveredSlot();
+      return hoveredSlot != null ? hoveredSlot : this.getFocusedSlotWidget();
+   }
+
+   protected boolean hasClickedOutside(final double mx, final double my) {
+      return mx < (double)this.leftPos || my < (double)this.topPos || mx >= (double)(this.leftPos + this.imageWidth) || my >= (double)(this.topPos + this.imageHeight);
    }
 
    public boolean mouseDragged(final MouseButtonEvent event, final double dx, final double dy) {
-      Slot slot = this.getHoveredSlot(event.x(), event.y());
+      SlotWidget slotWidget = this.getHoveredSlot();
       ItemStack carried = this.menu.getCarried();
-      if (slot != null && this.shouldAddSlotToQuickCraft(slot, carried) && this.quickCraftSlots.add(slot)) {
+      if (slotWidget != null && this.shouldAddSlotToQuickCraft(slotWidget, carried, this.doubleclick) && this.quickCraftSlots.add(slotWidget)) {
          this.recalculateQuickCraftRemaining();
          return true;
       } else {
-         return slot == null && this.menu.getCarried().isEmpty() ? super.mouseDragged(event, dx, dy) : true;
+         return super.mouseDragged(event, dx, dy);
       }
    }
 
    public boolean mouseReleased(final MouseButtonEvent event) {
-      Slot slot = this.getHoveredSlot(event.x(), event.y());
-      int xo = this.leftPos;
-      int yo = this.topPos;
-      boolean clickedOutside = this.hasClickedOutside(event.x(), event.y(), xo, yo);
-      int slotId = -1;
-      if (slot != null) {
-         slotId = slot.index;
-      }
-
-      if (clickedOutside) {
+      SlotWidget slotWidget = this.getHoveredSlot();
+      int slotId;
+      if (this.hasClickedOutside(event.x(), event.y())) {
          slotId = -999;
+      } else if (slotWidget != null) {
+         slotId = slotWidget.slot().index;
+      } else {
+         slotId = -1;
       }
 
-      if (this.doubleclick && slot != null && event.button() == 1 && this.menu.canTakeItemForPickAll(ItemStack.EMPTY, slot)) {
-         if (event.hasShiftDown()) {
-            if (!this.lastQuickMoved.isEmpty()) {
-               for(Slot target : this.menu.slots) {
-                  if (target != null && target.mayPickup(this.minecraft.player) && target.hasItem() && target.container == slot.container && AbstractContainerMenu.canItemQuickReplace(target, this.lastQuickMoved, true)) {
-                     this.slotClicked(target, target.index, event, ContainerInput.QUICK_MOVE);
+      if (this.handleDoublePress(slotWidget, this.doubleclick, event.hasShiftDown(), getContainerClickButton(event))) {
+         this.doubleclick = false;
+         this.setQuickCrafting(false);
+         return super.mouseReleased(event);
+      } else if (this.isQuickCrafting() && this.quickCraftingButton != getContainerClickButton(event)) {
+         this.setQuickCrafting(false);
+         this.quickCraftSlots.clear();
+         this.skipNextRelease = true;
+         return true;
+      } else if (this.skipNextRelease) {
+         this.skipNextRelease = false;
+         return true;
+      } else {
+         if (this.isQuickCrafting() && !this.quickCraftSlots.isEmpty()) {
+            this.quickCraftToSlots();
+         } else if (!this.menu.getCarried().isEmpty()) {
+            this.releaseCarriedItem(slotWidget, slotId, getContainerClickButton(event), this.minecraft.options.keyPickItem.matchesMouse(event), event.hasShiftDown());
+         }
+
+         this.setQuickCrafting(false);
+         return super.mouseReleased(event);
+      }
+   }
+
+   private boolean handleDoublePress(final @Nullable SlotWidget slotWidget, final boolean isDoublePress, final boolean hasShiftDown, final int button) {
+      if (slotWidget != null && isDoublePress && button == 0 && this.menu.canTakeItemForPickAll(ItemStack.EMPTY, slotWidget.slot())) {
+         int slotId = slotWidget.slot().index;
+         if (!hasShiftDown) {
+            this.slotClicked(slotWidget, slotId, button, ContainerInput.PICKUP_ALL);
+         } else if (!this.lastQuickMoved.isEmpty()) {
+            for(SlotGroup group : this.slotGroups) {
+               for(SlotWidget targetWidget : group.children()) {
+                  Slot target = targetWidget.slot();
+                  if (target.mayPickup(this.minecraft.player) && target.hasItem() && target.container == slotWidget.slot().container && AbstractContainerMenu.canItemQuickReplace(target, this.lastQuickMoved, true)) {
+                     this.slotClicked(targetWidget, target.index, button, ContainerInput.QUICK_MOVE);
                   }
                }
             }
-         } else {
-            this.slotClicked(slot, slotId, event, ContainerInput.PICKUP_ALL);
          }
 
-         this.doubleclick = false;
+         return true;
       } else {
-         if (this.isQuickCrafting && this.quickCraftingButton != event.button()) {
-            this.isQuickCrafting = false;
-            this.quickCraftSlots.clear();
-            this.skipNextRelease = true;
-            return true;
-         }
-
-         if (this.skipNextRelease) {
-            this.skipNextRelease = false;
-            return true;
-         }
-
-         if (this.isQuickCrafting && !this.quickCraftSlots.isEmpty()) {
-            this.quickCraftToSlots();
-         } else if (!this.menu.getCarried().isEmpty()) {
-            if (this.minecraft.options.keyPickItem.matchesMouse(event)) {
-               this.slotClicked(slot, slotId, event, ContainerInput.CLONE);
-            } else {
-               boolean quickKey = slotId != -999 && event.hasShiftDown();
-               if (quickKey) {
-                  this.lastQuickMoved = slot != null && slot.hasItem() ? slot.getItem().copy() : ItemStack.EMPTY;
-               }
-
-               this.slotClicked(slot, slotId, event, quickKey ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
-            }
-         }
+         return false;
       }
-
-      this.isQuickCrafting = false;
-      return super.mouseReleased(event);
    }
 
-   private boolean isHovering(final Slot slot, final double xm, final double ym) {
-      return this.isHovering(slot.x, slot.y, 16, 16, xm, ym);
+   private void releaseCarriedItem(final @Nullable SlotWidget slotWidget, final int slotId, final int button, final boolean cloning, final boolean hasShiftDown) {
+      ContainerInput containerInput;
+      if (cloning) {
+         containerInput = ContainerInput.CLONE;
+      } else if (slotId != -999 && hasShiftDown) {
+         containerInput = ContainerInput.QUICK_MOVE;
+      } else {
+         containerInput = ContainerInput.PICKUP;
+      }
+
+      this.slotClicked(slotWidget, slotId, button, containerInput);
    }
 
    protected boolean isHovering(final int left, final int top, final int w, final int h, double xm, double ym) {
@@ -458,35 +560,21 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
       return xm >= (double)(left - 1) && xm < (double)(left + w + 1) && ym >= (double)(top - 1) && ym < (double)(top + h + 1);
    }
 
-   private void onStopHovering(final Slot slot) {
-      if (slot.hasItem()) {
-         for(ItemSlotMouseAction itemMouseAction : this.itemSlotMouseActions) {
-            if (itemMouseAction.matches(slot)) {
-               itemMouseAction.onStopHovering(slot);
-            }
+   protected void slotClicked(final @Nullable SlotWidget slotWidget, int slotId, final int buttonNum, final ContainerInput containerInput) {
+      if (slotWidget != null) {
+         Slot slot = slotWidget.slot();
+         slotId = slot.index;
+         slotWidget.clickSlot(containerInput);
+         if (containerInput == ContainerInput.QUICK_MOVE) {
+            this.updateLastQuickMoved(slot);
          }
       }
 
-   }
-
-   protected void slotClicked(final Slot slot, int slotId, final int buttonNum, final ContainerInput containerInput) {
-      if (slot != null) {
-         slotId = slot.index;
-      }
-
-      this.onMouseClickAction(slot, containerInput);
       this.minecraft.gameMode.handleContainerInput(this.menu.containerId, slotId, buttonNum, containerInput, this.minecraft.player);
    }
 
-   protected void onMouseClickAction(final @Nullable Slot slot, final ContainerInput containerInput) {
-      if (slot != null && slot.hasItem()) {
-         for(ItemSlotMouseAction itemMouseAction : this.itemSlotMouseActions) {
-            if (itemMouseAction.matches(slot)) {
-               itemMouseAction.onSlotClicked(slot, containerInput);
-            }
-         }
-      }
-
+   protected void updateLastQuickMoved(final @Nullable Slot slot) {
+      this.lastQuickMoved = slot != null && slot.hasItem() ? slot.getItem().copy() : ItemStack.EMPTY;
    }
 
    protected void handleSlotStateChanged(final int slotId, final int containerId, final boolean newState) {
@@ -494,41 +582,108 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
    }
 
    public boolean keyPressed(final KeyEvent event) {
-      if (super.keyPressed(event)) {
-         return true;
-      } else if (this.minecraft.options.keyInventory.matches(event)) {
-         this.onClose();
-         return true;
+      if (this.isInputCaptured()) {
+         return super.keyPressed(event);
       } else {
-         this.checkHotbarKeyPressed(event);
-         if (this.hoveredSlot != null && this.hoveredSlot.hasItem()) {
-            if (this.minecraft.options.keyPickItem.matches(event)) {
-               this.slotClicked(this.hoveredSlot, this.hoveredSlot.index, 0, ContainerInput.CLONE);
-            } else if (this.minecraft.options.keyDrop.matches(event)) {
-               this.slotClicked(this.hoveredSlot, this.hoveredSlot.index, event.hasControlDown() ? 1 : 0, ContainerInput.THROW);
+         boolean keyPressedResult = super.keyPressed(event);
+         if (this.minecraft.options.keyInventory.matches(event)) {
+            this.onClose();
+            return true;
+         } else {
+            this.checkHotbarKeyPressed(event);
+            boolean selectionPressed = event.isSelection() && !event.repeat();
+            if (selectionPressed) {
+               this.skipNextRelease = false;
             }
-         }
 
-         return false;
+            SlotWidget focusedSlotWidget = this.getFocusedSlotWidget();
+            if (!event.repeat()) {
+               this.doubleKeyPress = this.lastKeyPressedSlotWidget == focusedSlotWidget && Util.getMillis() - this.lastKeyPressTime < 250L && this.lastKeyPressed == event.key();
+               this.lastKeyPressTime = Util.getMillis();
+               this.lastKeyPressedSlotWidget = focusedSlotWidget;
+               this.lastKeyPressed = event.key();
+            }
+
+            SlotWidget slotWidget = null;
+            if (focusedSlotWidget != null) {
+               if (selectionPressed && !this.isQuickCrafting()) {
+                  boolean cloning = event.hasAltDown() && this.minecraft.player.hasInfiniteMaterials();
+                  if (this.menu.getCarried().isEmpty()) {
+                     this.tryPickUpItem(focusedSlotWidget, focusedSlotWidget.slot().index, getContainerClickButton(event), cloning, event.hasShiftDown());
+                  } else {
+                     this.setupQuickCrafting(!event.hasControlDown(), event.hasControlDown(), cloning, getContainerClickButton(event));
+                  }
+               }
+
+               if (this.shouldAddSlotToQuickCraft(focusedSlotWidget, this.menu.getCarried(), this.doubleKeyPress) && this.quickCraftSlots.add(focusedSlotWidget)) {
+                  this.recalculateQuickCraftRemaining();
+               }
+
+               slotWidget = focusedSlotWidget;
+            }
+
+            SlotWidget hoveredSlotWidget = this.getHoveredSlot();
+            if (hoveredSlotWidget != null && hoveredSlotWidget.slot().hasItem()) {
+               slotWidget = hoveredSlotWidget;
+            }
+
+            if (slotWidget != null) {
+               if (this.minecraft.options.keyPickItem.matches(event) && this.minecraft.player.hasInfiniteMaterials()) {
+                  this.slotClicked(slotWidget, slotWidget.slot().index, 0, ContainerInput.CLONE);
+               } else if (this.minecraft.options.keyDrop.matches(event)) {
+                  this.slotClicked(slotWidget, slotWidget.slot().index, getContainerClickButton(event), ContainerInput.THROW);
+               }
+            }
+
+            return keyPressedResult;
+         }
+      }
+   }
+
+   public boolean keyReleased(final KeyEvent event) {
+      if (!event.isSelection()) {
+         return super.keyReleased(event);
+      } else {
+         SlotWidget slotWidget = this.getFocusedSlotWidget();
+         if (this.handleDoublePress(slotWidget, this.doubleKeyPress, event.hasShiftDown(), getContainerClickButton(event))) {
+            this.doubleKeyPress = false;
+            this.setQuickCrafting(false);
+            return super.keyReleased(event);
+         } else if (this.skipNextRelease) {
+            this.skipNextRelease = false;
+            return true;
+         } else {
+            if (this.isQuickCrafting() && !this.quickCraftSlots.isEmpty()) {
+               this.quickCraftToSlots();
+            } else if (slotWidget != null && !this.menu.getCarried().isEmpty()) {
+               this.slotClicked(slotWidget, slotWidget.slot().index, getContainerClickButton(event), event.hasShiftDown() ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP);
+            }
+
+            this.setQuickCrafting(false);
+            return super.keyReleased(event);
+         }
       }
    }
 
    protected boolean checkHotbarKeyPressed(final KeyEvent event) {
-      if (this.menu.getCarried().isEmpty() && this.hoveredSlot != null) {
-         if (this.minecraft.options.keySwapOffhand.matches(event)) {
-            this.slotClicked(this.hoveredSlot, this.hoveredSlot.index, 40, ContainerInput.SWAP);
-            return true;
-         }
+      return this.checkHotbarSwap((keyMapping) -> keyMapping.matches(event));
+   }
 
-         for(int i = 0; i < 9; ++i) {
-            if (this.minecraft.options.keyHotbarSlots[i].matches(event)) {
-               this.slotClicked(this.hoveredSlot, this.hoveredSlot.index, i, ContainerInput.SWAP);
-               return true;
+   protected @Nullable SlotWidget getFocusedSlotWidget() {
+      if (!this.minecraft.getLastInputType().isKeyboard()) {
+         return null;
+      } else {
+         ComponentPath currentFocusPath = this.getCurrentFocusPath();
+         if (currentFocusPath != null) {
+            GuiEventListener var3 = currentFocusPath.leafComponent();
+            if (var3 instanceof SlotWidget) {
+               SlotWidget focusedSlotWidget = (SlotWidget)var3;
+               return focusedSlotWidget;
             }
          }
-      }
 
-      return false;
+         return null;
+      }
    }
 
    public void removed() {
@@ -558,18 +713,19 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
    protected void containerTick() {
    }
 
-   private boolean shouldAddSlotToQuickCraft(final Slot slot, final ItemStack carried) {
-      return this.isQuickCrafting && !carried.isEmpty() && (carried.getCount() > this.quickCraftSlots.size() || this.quickCraftingType == 2) && AbstractContainerMenu.canItemQuickReplace(slot, carried, true) && slot.mayPlace(carried) && this.menu.canDragTo(slot);
+   private boolean shouldAddSlotToQuickCraft(final SlotWidget slotWidget, final ItemStack carried, final boolean doublePress) {
+      return this.isQuickCrafting() && !carried.isEmpty() && (carried.getCount() > this.quickCraftSlots.size() || this.quickCraftingType == 2) && AbstractContainerMenu.canItemQuickReplace(slotWidget.slot(), carried, true) && slotWidget.slot().mayPlace(carried) && this.menu.canDragTo(slotWidget.slot()) && !doublePress;
    }
 
    private void quickCraftToSlots() {
-      this.slotClicked((Slot)null, -999, AbstractContainerMenu.getQuickcraftMask(0, this.quickCraftingType), ContainerInput.QUICK_CRAFT);
+      this.slotClicked((SlotWidget)null, -999, AbstractContainerMenu.getQuickcraftMask(0, this.quickCraftingType), ContainerInput.QUICK_CRAFT);
 
-      for(Slot quickSlot : this.quickCraftSlots) {
-         this.slotClicked(quickSlot, quickSlot.index, AbstractContainerMenu.getQuickcraftMask(1, this.quickCraftingType), ContainerInput.QUICK_CRAFT);
+      for(SlotWidget quickSlotWidget : this.quickCraftSlots) {
+         this.slotClicked(quickSlotWidget, quickSlotWidget.slot().index, AbstractContainerMenu.getQuickcraftMask(1, this.quickCraftingType), ContainerInput.QUICK_CRAFT);
       }
 
-      this.slotClicked((Slot)null, -999, AbstractContainerMenu.getQuickcraftMask(2, this.quickCraftingType), ContainerInput.QUICK_CRAFT);
+      this.slotClicked((SlotWidget)null, -999, AbstractContainerMenu.getQuickcraftMask(2, this.quickCraftingType), ContainerInput.QUICK_CRAFT);
+      this.quickCraftSlots.clear();
    }
 
    public T getMenu() {
@@ -577,11 +733,12 @@ public abstract class AbstractContainerScreen<T extends AbstractContainerMenu> e
    }
 
    public void onClose() {
-      this.minecraft.player.closeContainer();
-      if (this.hoveredSlot != null) {
-         this.onStopHovering(this.hoveredSlot);
+      SlotWidget hoveredSlotWidget = this.getHoveredSlot();
+      if (hoveredSlotWidget != null) {
+         hoveredSlotWidget.onStopHovering();
       }
 
+      this.minecraft.player.closeContainer();
       super.onClose();
    }
 }

@@ -4,10 +4,10 @@ import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -24,19 +24,19 @@ public abstract class AbstractButton extends AbstractWidget.WithInactiveMessage 
 
    public abstract void onPress(InputWithModifiers input);
 
-   protected final void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      this.extractContents(graphics, mouseX, mouseY, a);
+   protected final void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
+      this.extractContents(graphics);
       this.handleCursor(graphics);
    }
 
-   protected abstract void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a);
+   protected abstract void extractContents(GuiGraphicsExtractor graphics);
 
    protected void extractDefaultLabel(final ActiveTextCollector output) {
       this.extractScrollingStringOverContents(output, this.getMessage(), 2);
    }
 
    protected final void extractDefaultSprite(final GuiGraphicsExtractor graphics) {
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SPRITES.get(this.active, this.overrideRenderHighlightedSprite != null ? (Boolean)this.overrideRenderHighlightedSprite.get() : this.isHoveredOrFocused()), this.getX(), this.getY(), this.getWidth(), this.getHeight(), ARGB.white(this.alpha));
+      graphics.blitSprite(GuiPipeline.TEXTURED, SPRITES.get(this.active, this.overrideRenderHighlightedSprite != null ? (Boolean)this.overrideRenderHighlightedSprite.get() : this.isHighlighted()), this.getX(), this.getY(), this.getWidth(), this.getHeight(), ARGB.white(this.alpha));
    }
 
    public void onClick(final MouseButtonEvent event, final boolean doubleClick) {

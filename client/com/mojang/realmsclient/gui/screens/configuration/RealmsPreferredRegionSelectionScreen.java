@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.StringWidget;
@@ -15,7 +16,6 @@ import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -123,23 +123,26 @@ public class RealmsPreferredRegionSelectionScreen extends Screen {
             return Component.translatable("narrator.select", this.name);
          }
 
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             graphics.text(RealmsPreferredRegionSelectionScreen.this.font, (Component)this.name, this.getContentX() + 5, this.getContentY() + 2, -1);
             if (this.regionSelection.region() != null && RealmsPreferredRegionSelectionScreen.this.regionServiceQuality.containsKey(this.regionSelection.region())) {
                ServiceQuality serviceQuality = (ServiceQuality)RealmsPreferredRegionSelectionScreen.this.regionServiceQuality.getOrDefault(this.regionSelection.region(), ServiceQuality.UNKNOWN);
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)serviceQuality.getIcon(), this.getContentRight() - 18, this.getContentY() + 2, 10, 8);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)serviceQuality.getIcon(), this.getContentRight() - 18, this.getContentY() + 2, 10, 8);
             }
 
          }
 
          public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-            RegionSelectionList.this.setSelected(this);
-            if (doubleClick) {
-               RegionSelectionList.this.playDownSound(RegionSelectionList.this.minecraft.getSoundManager());
-               RealmsPreferredRegionSelectionScreen.this.onDone();
+            if (event.isLeftMouse()) {
+               RegionSelectionList.this.setSelected(this);
+               if (doubleClick) {
+                  RegionSelectionList.this.playDownSound(RegionSelectionList.this.minecraft.getSoundManager());
+                  RealmsPreferredRegionSelectionScreen.this.onDone();
+               }
+
                return true;
             } else {
-               return super.mouseClicked(event, doubleClick);
+               return false;
             }
          }
 

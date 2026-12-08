@@ -120,7 +120,7 @@ public class StructureBlockEditScreen extends Screen {
          }
 
       }).bounds(this.width / 2 + 4 + 100, 185, 50, 20).build());
-      this.addRenderableWidget(CycleButton.builder((value) -> Component.translatable("structure_block.mode." + value.getSerializedName()), this.initialMode).withValues(DEFAULT_MODES, ALL_MODES).displayOnlyValue().create(this.width / 2 - 4 - 150, 185, 50, 20, Component.literal("MODE"), (button, value) -> {
+      this.addRenderableWidget(((CycleButton.Builder)CycleButton.builder((value) -> Component.translatable("structure_block.mode." + value.getSerializedName()), this.initialMode).withValues(DEFAULT_MODES, ALL_MODES)).displayOnlyValue().create(this.width / 2 - 4 - 150, 185, 50, 20, Component.literal("MODE"), (button, value) -> {
          this.structure.setMode(value);
          this.updateMode(value);
       }));
@@ -133,7 +133,7 @@ public class StructureBlockEditScreen extends Screen {
       }).bounds(this.width / 2 + 4 + 100, 120, 50, 20).build());
       this.includeEntitiesButton = (CycleButton)this.addRenderableWidget(CycleButton.onOffBuilder(!this.structure.isIgnoreEntities()).displayOnlyValue().create(this.width / 2 + 4 + 100, 160, 50, 20, INCLUDE_ENTITIES_LABEL, (button, value) -> this.structure.setIgnoreEntities(!value)));
       this.strictButton = (CycleButton)this.addRenderableWidget(CycleButton.onOffBuilder(this.structure.isStrict()).displayOnlyValue().create(this.width / 2 + 4 + 100, 120, 50, 20, STRICT_LABEL, (button, value) -> this.structure.setStrict(value)));
-      this.mirrorButton = (CycleButton)this.addRenderableWidget(CycleButton.builder(Mirror::symbol, this.initialMirror).withValues(Mirror.values()).displayOnlyValue().create(this.width / 2 - 20, 185, 40, 20, Component.literal("MIRROR"), (button, value) -> this.structure.setMirror(value)));
+      this.mirrorButton = (CycleButton)this.addRenderableWidget(((CycleButton.Builder)CycleButton.builder(Mirror::symbol, this.initialMirror).withValues(Mirror.values())).displayOnlyValue().create(this.width / 2 - 20, 185, 40, 20, Component.literal("MIRROR"), (button, value) -> this.structure.setMirror(value)));
       this.toggleAirButton = (CycleButton)this.addRenderableWidget(CycleButton.onOffBuilder(this.structure.getShowAir()).displayOnlyValue().create(this.width / 2 + 4 + 100, 80, 50, 20, SHOW_AIR_LABEL, (button, value) -> this.structure.setShowAir(value)));
       this.toggleBoundingBox = (CycleButton)this.addRenderableWidget(CycleButton.onOffBuilder(this.structure.getShowBoundingBox()).displayOnlyValue().create(this.width / 2 + 4 + 100, 80, 50, 20, SHOW_BOUNDING_BOX_LABEL, (button, value) -> this.structure.setShowBoundingBox(value)));
       this.rot0Button = (Button)this.addRenderableWidget(Button.builder(Component.literal("0"), (button) -> {
@@ -259,18 +259,18 @@ public class StructureBlockEditScreen extends Screen {
       this.integrityEdit.setVisible(false);
       this.seedEdit.setVisible(false);
       this.dataEdit.setVisible(false);
-      this.saveButton.visible = false;
-      this.loadButton.visible = false;
-      this.detectButton.visible = false;
-      this.includeEntitiesButton.visible = false;
-      this.strictButton.visible = false;
-      this.mirrorButton.visible = false;
-      this.rot0Button.visible = false;
-      this.rot90Button.visible = false;
-      this.rot180Button.visible = false;
-      this.rot270Button.visible = false;
-      this.toggleAirButton.visible = false;
-      this.toggleBoundingBox.visible = false;
+      this.saveButton.setVisible(false);
+      this.loadButton.setVisible(false);
+      this.detectButton.setVisible(false);
+      this.includeEntitiesButton.setVisible(false);
+      this.strictButton.setVisible(false);
+      this.mirrorButton.setVisible(false);
+      this.rot0Button.setVisible(false);
+      this.rot90Button.setVisible(false);
+      this.rot180Button.setVisible(false);
+      this.rot270Button.setVisible(false);
+      this.toggleAirButton.setVisible(false);
+      this.toggleBoundingBox.setVisible(false);
       switch (mode) {
          case SAVE:
             this.nameEdit.setVisible(true);
@@ -280,11 +280,11 @@ public class StructureBlockEditScreen extends Screen {
             this.sizeXEdit.setVisible(true);
             this.sizeYEdit.setVisible(true);
             this.sizeZEdit.setVisible(true);
-            this.saveButton.visible = true;
-            this.detectButton.visible = true;
-            this.includeEntitiesButton.visible = true;
-            this.strictButton.visible = false;
-            this.toggleAirButton.visible = true;
+            this.saveButton.setVisible(true);
+            this.detectButton.setVisible(true);
+            this.includeEntitiesButton.setVisible(true);
+            this.strictButton.setVisible(false);
+            this.toggleAirButton.setVisible(true);
             break;
          case LOAD:
             this.nameEdit.setVisible(true);
@@ -293,15 +293,15 @@ public class StructureBlockEditScreen extends Screen {
             this.posZEdit.setVisible(true);
             this.integrityEdit.setVisible(true);
             this.seedEdit.setVisible(true);
-            this.loadButton.visible = true;
-            this.includeEntitiesButton.visible = true;
-            this.strictButton.visible = true;
-            this.mirrorButton.visible = true;
-            this.rot0Button.visible = true;
-            this.rot90Button.visible = true;
-            this.rot180Button.visible = true;
-            this.rot270Button.visible = true;
-            this.toggleBoundingBox.visible = true;
+            this.loadButton.setVisible(true);
+            this.includeEntitiesButton.setVisible(true);
+            this.strictButton.setVisible(true);
+            this.mirrorButton.setVisible(true);
+            this.rot0Button.setVisible(true);
+            this.rot90Button.setVisible(true);
+            this.rot180Button.setVisible(true);
+            this.rot270Button.setVisible(true);
+            this.toggleBoundingBox.setVisible(true);
             this.updateDirectionButtons();
             break;
          case CORNER:
@@ -361,43 +361,43 @@ public class StructureBlockEditScreen extends Screen {
       }
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       StructureMode mode = this.structure.getMode();
       graphics.centeredText(this.font, (Component)this.title, this.width / 2, 10, -1);
       if (mode != StructureMode.DATA) {
          graphics.text(this.font, (Component)NAME_LABEL, this.width / 2 - 153, 30, -6250336);
-         this.nameEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.nameEdit.extractRenderState(graphics);
       }
 
       if (mode == StructureMode.LOAD || mode == StructureMode.SAVE) {
          graphics.text(this.font, (Component)POSITION_LABEL, this.width / 2 - 153, 70, -6250336);
-         this.posXEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.posYEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.posZEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.posXEdit.extractRenderState(graphics);
+         this.posYEdit.extractRenderState(graphics);
+         this.posZEdit.extractRenderState(graphics);
          graphics.text(this.font, (Component)INCLUDE_ENTITIES_LABEL, this.width / 2 + 154 - this.font.width((FormattedText)INCLUDE_ENTITIES_LABEL), 150, -6250336);
       }
 
       if (mode == StructureMode.SAVE) {
          graphics.text(this.font, (Component)SIZE_LABEL, this.width / 2 - 153, 110, -6250336);
-         this.sizeXEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.sizeYEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.sizeZEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.sizeXEdit.extractRenderState(graphics);
+         this.sizeYEdit.extractRenderState(graphics);
+         this.sizeZEdit.extractRenderState(graphics);
          graphics.text(this.font, (Component)DETECT_SIZE_LABEL, this.width / 2 + 154 - this.font.width((FormattedText)DETECT_SIZE_LABEL), 110, -6250336);
          graphics.text(this.font, (Component)SHOW_AIR_LABEL, this.width / 2 + 154 - this.font.width((FormattedText)SHOW_AIR_LABEL), 70, -6250336);
       }
 
       if (mode == StructureMode.LOAD) {
          graphics.text(this.font, (Component)INTEGRITY_LABEL, this.width / 2 - 153, 110, -6250336);
-         this.integrityEdit.extractRenderState(graphics, mouseX, mouseY, a);
-         this.seedEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.integrityEdit.extractRenderState(graphics);
+         this.seedEdit.extractRenderState(graphics);
          graphics.text(this.font, (Component)STRICT_LABEL, this.width / 2 + 154 - this.font.width((FormattedText)STRICT_LABEL), 110, -6250336);
          graphics.text(this.font, (Component)SHOW_BOUNDING_BOX_LABEL, this.width / 2 + 154 - this.font.width((FormattedText)SHOW_BOUNDING_BOX_LABEL), 70, -6250336);
       }
 
       if (mode == StructureMode.DATA) {
          graphics.text(this.font, (Component)CUSTOM_DATA_LABEL, this.width / 2 - 153, 110, -6250336);
-         this.dataEdit.extractRenderState(graphics, mouseX, mouseY, a);
+         this.dataEdit.extractRenderState(graphics);
       }
 
       graphics.text(this.font, (Component)mode.getDisplayName(), this.width / 2 - 153, 174, -6250336);

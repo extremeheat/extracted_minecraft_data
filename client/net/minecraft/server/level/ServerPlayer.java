@@ -24,6 +24,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import net.minecraft.ChatFormatting;
@@ -38,6 +39,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.Position;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.UUIDUtil;
@@ -107,6 +109,7 @@ import net.minecraft.stats.ServerRecipeBook;
 import net.minecraft.stats.ServerStatsCounter;
 import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.HashOps;
 import net.minecraft.util.Mth;
@@ -178,12 +181,13 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.AbstractBedBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -193,6 +197,7 @@ import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
@@ -235,7 +240,7 @@ public class ServerPlayer extends Player {
    public final ServerPlayerGameMode gameMode;
    private final PlayerAdvancements advancements;
    private final ServerStatsCounter stats;
-   private float lastRecordedHealthAndAbsorption = 1.4E-45F;
+   private float lastRecordedHealthAndAbsorption = 0.0F / 0.0F;
    private int lastRecordedFoodLevel = -2147483648;
    private int lastRecordedAirLevel = -2147483648;
    private int lastRecordedArmor = -2147483648;
@@ -411,6 +416,35 @@ public class ServerPlayer extends Player {
       this.object = null;
    }
 
+   public void updateFallDistanceAndCheckFallDamageForClientControlledEntity(final Vec3 movement, final boolean onGround) {
+      if (movement.y < 0.0) {
+         this.fallDamageResettingHack(this.position().subtract(movement));
+      }
+
+      super.updateFallDistanceAndCheckFallDamageForClientControlledEntity(movement, onGround);
+   }
+
+   public void fallDamageResettingHack(final Vec3 fromPos) {
+      Vec3 toPos = this.position();
+      BlockGetter.forEachBlockIntersectedBetween(fromPos, toPos, this.getBoundingBox(), (pos, var4) -> {
+         BlockState state = this.level().getBlockState(pos);
+         if (this.isFallDamageResettingPortal(state) || state.is(BlockTags.FALL_DAMAGE_RESETTING) && state.getEntityInsideCollisionShape(this.level(), pos, this).clip(fromPos, toPos, pos) != null) {
+            this.resetFallDistance();
+         }
+
+         FluidState fluidState = state.getFluidState();
+         if (this.collidedWithFluid(fluidState, pos, fromPos, toPos)) {
+            this.fluidInteraction.visitedFluidDuringMovement(fluidState.getType());
+         }
+
+         return true;
+      });
+   }
+
+   private boolean isFallDamageResettingPortal(final BlockState state) {
+      return state.is(Blocks.END_PORTAL) || state.is(Blocks.END_GATEWAY) || state.is(Blocks.NETHER_PORTAL) && (Integer)this.level().getGameRules().get(GameRules.PLAYERS_NETHER_PORTAL_DEFAULT_DELAY) == 0;
+   }
+
    public BlockPos adjustSpawnLocation(final ServerLevel level, final BlockPos spawnSuggestion) {
       CompletableFuture<Vec3> future = PlayerSpawnFinder.findSpawn(level, spawnSuggestion);
       MinecraftServer var10000 = this.server;
@@ -551,7 +585,7 @@ public class ServerPlayer extends Player {
    public void setExperiencePoints(final int amount) {
       float limit = (float)this.getXpNeededForNextLevel();
       float max = (limit - 1.0F) / limit;
-      float experiencePointsToSet = Mth.clamp((float)amount / limit, 0.0F, max);
+      float experiencePointsToSet = Math.clamp((float)amount / limit, 0.0F, max);
       if (experiencePointsToSet != this.experienceProgress) {
          this.experienceProgress = experiencePointsToSet;
          this.lastSentExp = -1;
@@ -596,8 +630,13 @@ public class ServerPlayer extends Player {
       this.connection.send(new ClientboundPlayerCombatEndPacket(this.getCombatTracker()));
    }
 
-   public void onInsideBlock(final BlockState state) {
+   public void onInsideBlock(final BlockState state, final BooleanSupplier centerInsideBlock) {
+      super.onInsideBlock(state, centerInsideBlock);
       CriteriaTriggers.ENTER_BLOCK.trigger(this, state);
+      if (this.isFallDamageResettingPortal(state)) {
+         this.resetFallDistance();
+      }
+
    }
 
    protected ItemCooldowns createItemCooldowns() {
@@ -847,7 +886,7 @@ public class ServerPlayer extends Player {
       ServerLevel serverLevel = this.level();
       if (!tag.isEmpty()) {
          try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
-            EntityType.create(TagValueInput.create(reporter.forChild(() -> ".shoulder"), serverLevel.registryAccess(), tag), serverLevel, new EntitySpawnRequest(EntitySpawnReason.LOAD, false)).ifPresent((entity) -> {
+            EntityType.create(TagValueInput.create(reporter.forChild(() -> ".shoulder"), (HolderGetter.Provider)serverLevel.registryAccess(), tag), serverLevel, new EntitySpawnRequest(EntitySpawnReason.LOAD, false)).ifPresent((entity) -> {
                if (entity instanceof TamableAnimal tamed) {
                   tamed.setOwner(this);
                }
@@ -1061,7 +1100,7 @@ public class ServerPlayer extends Player {
 
    public void sendPostEffects() {
       this.postEffectsDirty = false;
-      this.connection.send(new ClientboundPostEffectsPacket(this.postEffects));
+      this.connection.send(new ClientboundPostEffectsPacket(List.copyOf(this.postEffects)));
    }
 
    public boolean addPostEffect(final Identifier postEffect) {
@@ -1330,15 +1369,15 @@ public class ServerPlayer extends Player {
 
    }
 
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
       if (this.spawnExtraParticlesOnFall && onGround && this.fallDistance > 0.0) {
          Vec3 centered = Vec3.atCenterOf(pos).add(0.0, 0.5, 0.0);
-         int particles = (int)Mth.clamp(50.0 * this.fallDistance, 0.0, 200.0);
+         int particles = (int)Math.clamp(50.0 * this.fallDistance, 0.0, 200.0);
          this.level().sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, onState), centered.x, centered.y, centered.z, particles, 0.30000001192092896, 0.30000001192092896, 0.30000001192092896, 0.15000000596046448);
          this.spawnExtraParticlesOnFall = false;
       }
 
-      super.checkFallDamage(ya, onGround, onState, pos);
+      super.checkFallDamage(onGround, onState, pos);
    }
 
    public void onExplosionHit(final @Nullable Entity explosionCausedBy) {
@@ -1845,6 +1884,10 @@ public class ServerPlayer extends Player {
       return new ClientInformation(this.language, this.requestedViewDistance, this.chatVisibility, this.canChatColor, modelCustomization, this.getMainArm(), this.textFilteringEnabled, this.allowsListing, this.particleStatus);
    }
 
+   public String debugInfo(final boolean includeLevelName) {
+      return this.debugInfoBuilder(includeLevelName).add("debug", this.connection.debugInfo().print()).toString();
+   }
+
    public boolean canChatInColor() {
       return this.canChatColor;
    }
@@ -1871,6 +1914,11 @@ public class ServerPlayer extends Player {
 
    public PermissionSet permissions() {
       return this.server.getProfilePermissions(this.nameAndId());
+   }
+
+   public void cancelUsingItem() {
+      super.cancelUsingItem();
+      this.resetLastActionTime();
    }
 
    public void resetLastActionTime() {
@@ -2129,7 +2177,7 @@ public class ServerPlayer extends Player {
    }
 
    public CommonPlayerSpawnInfo createCommonSpawnInfo(final ServerLevel level) {
-      return new CommonPlayerSpawnInfo(level.dimensionTypeRegistration(), level.dimension(), BiomeManager.obfuscateSeed(level.getSeed()), this.gameMode.getGameModeForPlayer(), Optional.ofNullable(this.gameMode.getPreviousGameModeForPlayer()), level.isDebug(), level.isFlat(), this.getLastDeathLocation(), this.getPortalCooldown(), level.getSeaLevel());
+      return new CommonPlayerSpawnInfo(level.dimensionTypeRegistration(), level.dimension(), this.gameMode.getGameModeForPlayer(), Optional.ofNullable(this.gameMode.getPreviousGameModeForPlayer()), level.isFlat(), this.getLastDeathLocation(), this.getPortalCooldown(), level.getSeaLevel());
    }
 
    public void setRaidOmenPosition(final BlockPos raidOmenPosition) {

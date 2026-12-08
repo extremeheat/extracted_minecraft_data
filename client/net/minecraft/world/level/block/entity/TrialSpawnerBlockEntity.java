@@ -2,11 +2,11 @@ package net.minecraft.world.level.block.entity;
 
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.Util;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.component.TypedEntityData;
 import net.minecraft.world.level.Level;
@@ -51,13 +51,13 @@ public class TrialSpawnerBlockEntity extends BlockEntity implements TrialSpawner
       return ClientboundBlockEntityDataPacket.create(this);
    }
 
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return this.trialSpawner.getStateData().getUpdateTag((TrialSpawnerState)this.getBlockState().getValue(TrialSpawnerBlock.STATE));
    }
 
    public void setEntityId(final EntityType<?> type, final RandomSource random) {
       if (this.level == null) {
-         Util.logAndPauseIfInIde("Expected non-null level");
+         DevUtil.logAndPauseIfInIde("Expected non-null level");
       } else {
          this.trialSpawner.overrideEntityToSpawn(type, this.level);
          this.setChanged();
@@ -66,7 +66,7 @@ public class TrialSpawnerBlockEntity extends BlockEntity implements TrialSpawner
 
    public void setEntityData(final TypedEntityData<EntityType<?>> entityData, final RandomSource random) {
       if (this.level == null) {
-         Util.logAndPauseIfInIde("Expected non-null level");
+         DevUtil.logAndPauseIfInIde("Expected non-null level");
       } else {
          this.trialSpawner.overrideEntityToSpawn(entityData, this.level);
          this.setChanged();
@@ -78,7 +78,7 @@ public class TrialSpawnerBlockEntity extends BlockEntity implements TrialSpawner
    }
 
    public TrialSpawnerState getState() {
-      return !this.getBlockState().hasProperty(BlockStateProperties.TRIAL_SPAWNER_STATE) ? TrialSpawnerState.INACTIVE : (TrialSpawnerState)this.getBlockState().getValue(BlockStateProperties.TRIAL_SPAWNER_STATE);
+      return (TrialSpawnerState)this.getBlockState().getValueOrElse(BlockStateProperties.TRIAL_SPAWNER_STATE, TrialSpawnerState.INACTIVE);
    }
 
    public void setState(final Level level, final TrialSpawnerState state) {

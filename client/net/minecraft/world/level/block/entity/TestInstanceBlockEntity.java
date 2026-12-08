@@ -11,11 +11,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.IntFunction;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
@@ -38,7 +37,6 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.ByIdMap;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -159,7 +157,7 @@ public class TestInstanceBlockEntity extends BlockEntity implements BoundingBoxR
       return ClientboundBlockEntityDataPacket.create(this);
    }
 
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return this.saveCustomOnly(registries);
    }
 
@@ -312,7 +310,7 @@ public class TestInstanceBlockEntity extends BlockEntity implements BoundingBoxR
             GameTestInfo gameTestInfo = new GameTestInfo((Holder.Reference)var7.get(), this.data.rotation(), serverLevel, RetryOptions.noRetries());
             gameTestInfo.setTestBlockPos(pos);
             GameTestRunner runner = GameTestRunner.Builder.fromInfo(List.of(gameTestInfo), serverLevel.getServer()).build();
-            TestCommand.trackAndStartRunner(serverLevel.getServer().createCommandSourceStack(), runner);
+            TestCommand.trackAndStartRunner(serverLevel.getServer().createCommandSourceStack(serverLevel), runner);
          }
       }
    }
@@ -427,9 +425,8 @@ public class TestInstanceBlockEntity extends BlockEntity implements BoundingBoxR
       RUNNING("running", 1),
       FINISHED("finished", 2);
 
-      private static final IntFunction<Status> ID_MAP = ByIdMap.<Status>continuous((s) -> s.index, values(), ByIdMap.OutOfBoundsStrategy.ZERO);
       public static final Codec<Status> CODEC = StringRepresentable.<Status>fromEnum(Status::values);
-      public static final StreamCodec<ByteBuf, Status> STREAM_CODEC = ByteBufCodecs.idMapper(Status::byIndex, (s) -> s.index);
+      public static final StreamCodec<ByteBuf, Status> STREAM_CODEC = ByteBufCodecs.enumCodec(Status.class, (s) -> s.index);
       private final String id;
       private final int index;
 
@@ -440,10 +437,6 @@ public class TestInstanceBlockEntity extends BlockEntity implements BoundingBoxR
 
       public String getSerializedName() {
          return this.id;
-      }
-
-      public static Status byIndex(final int index) {
-         return (Status)ID_MAP.apply(index);
       }
 
       // $FF: synthetic method

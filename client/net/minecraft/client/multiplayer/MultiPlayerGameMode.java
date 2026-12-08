@@ -1,11 +1,11 @@
 package net.minecraft.client.multiplayer;
 
-import com.google.common.collect.Lists;
 import com.google.common.primitives.Shorts;
 import com.google.common.primitives.SignedBytes;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -41,7 +41,6 @@ import net.minecraft.network.protocol.game.ServerboundSpectatorActionPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.stats.StatsCounter;
-import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -77,7 +76,6 @@ public class MultiPlayerGameMode {
    private BlockPos destroyBlockPos = new BlockPos(-1, -1, -1);
    private ItemStack destroyingItem;
    private float destroyProgress;
-   private float destroyTicks;
    private int destroyDelay;
    private @Nullable Direction destroyDirection;
    private boolean isDestroying;
@@ -200,7 +198,6 @@ public class MultiPlayerGameMode {
                   this.destroyDirection = direction;
                   this.destroyingItem = this.minecraft.player.getMainHandItem();
                   this.destroyProgress = 0.0F;
-                  this.destroyTicks = 0.0F;
                   this.minecraft.level.destroyBlockProgress(this.minecraft.player.getId(), this.destroyBlockPos, this.getDestroyStage());
                   this.minecraft.level.addBreakingBlockEffects(this.destroyBlockPos, this.destroyDirection, true);
                }
@@ -255,8 +252,7 @@ public class MultiPlayerGameMode {
             return false;
          } else {
             this.destroyProgress += state.getDestroyProgress(this.minecraft.player, this.minecraft.player.level(), pos);
-            ++this.destroyTicks;
-            this.minecraft.getTutorial().onDestroyBlock(this.minecraft.level, pos, state, Mth.clamp(this.destroyProgress, 0.0F, 1.0F));
+            this.minecraft.getTutorial().onDestroyBlock(this.minecraft.level, pos, state, Math.clamp(this.destroyProgress, 0.0F, 1.0F));
             if (this.destroyProgress >= 1.0F) {
                this.isDestroying = false;
                if (SharedConstants.DEBUG_BLOCK_BREAK) {
@@ -269,7 +265,6 @@ public class MultiPlayerGameMode {
                });
                this.destroyDirection = null;
                this.destroyProgress = 0.0F;
-               this.destroyTicks = 0.0F;
                this.destroyDelay = 5;
             } else if (this.destroyDirection != direction) {
                this.destroyDirection = direction;
@@ -448,7 +443,7 @@ public class MultiPlayerGameMode {
       this.ensureHasSentCarriedItem();
       Vec3 location = hitResult.getLocation().subtract(entity.getX(), entity.getY(), entity.getZ());
       this.connection.send(new ServerboundInteractPacket(entity.getId(), hand, location, player.isShiftKeyDown()));
-      return (InteractionResult)(this.localPlayerMode == GameType.SPECTATOR ? InteractionResult.PASS : player.interactOn(entity, hand, location));
+      return (InteractionResult)(this.localPlayerMode != GameType.SPECTATOR && !player.getCooldowns().isOnCooldown(player.getItemInHand(hand)) ? player.interactOn(entity, hand, location) : InteractionResult.PASS);
    }
 
    public void handleContainerInput(final int containerId, final int slotNum, final int buttonNum, final ContainerInput containerInput, final Player player) {
@@ -458,7 +453,7 @@ public class MultiPlayerGameMode {
       } else {
          NonNullList<Slot> slots = containerMenu.slots;
          int slotCount = slots.size();
-         List<ItemStack> itemsBeforeClick = Lists.newArrayListWithCapacity(slotCount);
+         List<ItemStack> itemsBeforeClick = new ArrayList(slotCount);
 
          for(Slot slot : slots) {
             itemsBeforeClick.add(slot.getItem().copy());

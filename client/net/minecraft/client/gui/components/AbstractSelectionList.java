@@ -1,7 +1,7 @@
 package net.minecraft.client.gui.components;
 
-import com.google.common.collect.Lists;
 import java.util.AbstractList;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -10,28 +10,24 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.events.ContainerEventHandler;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.layouts.HeaderAndFooterLayout;
 import net.minecraft.client.gui.layouts.LayoutElement;
 import net.minecraft.client.gui.narration.NarratableEntry;
-import net.minecraft.client.gui.narration.NarratedElementType;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import net.minecraft.client.gui.navigation.ScreenDirection;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 
-public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entry<E>> extends AbstractContainerWidget {
-   private static final Identifier MENU_LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/menu_list_background.png");
-   public static final Identifier INWORLD_MENU_LIST_BACKGROUND = Identifier.withDefaultNamespace("textures/gui/inworld_menu_list_background.png");
+public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entry<E>> extends AbstractContainerWidget implements Updatable {
    private static final int SEPARATOR_HEIGHT = 2;
    protected final Minecraft minecraft;
    protected final int defaultEntryHeight;
@@ -207,30 +203,37 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
       return totalHeight + 4;
    }
 
-   public void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      this.hovered = this.isMouseOver((double)mouseX, (double)mouseY) ? this.getEntryAtPosition((double)mouseX, (double)mouseY) : null;
+   public void update(final DeltaTracker deltaTracker) {
+      if (this.minecraft.gui.overlay() != null) {
+         this.hovered = null;
+      } else {
+         int mouseX = (int)this.minecraft.mouseHandler.getScaledXPos(this.minecraft.getWindow());
+         int mouseY = (int)this.minecraft.mouseHandler.getScaledYPos(this.minecraft.getWindow());
+         this.hovered = this.isMouseOver((double)mouseX, (double)mouseY) ? this.getEntryAtPosition((double)mouseX, (double)mouseY) : null;
+      }
+
+   }
+
+   public void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
       this.extractListBackground(graphics);
       this.enableScissor(graphics);
-      this.extractListItems(graphics, mouseX, mouseY, a);
+      this.extractListItems(graphics);
       graphics.disableScissor();
       this.extractListSeparators(graphics);
-      this.extractScrollbar(graphics, mouseX, mouseY);
+      this.extractScrollbar(graphics);
    }
 
    protected void extractListSeparators(final GuiGraphicsExtractor graphics) {
-      Identifier headerSeparator = this.minecraft.level == null ? Screen.HEADER_SEPARATOR : Screen.INWORLD_HEADER_SEPARATOR;
-      Identifier footerSeparator = this.minecraft.level == null ? Screen.FOOTER_SEPARATOR : Screen.INWORLD_FOOTER_SEPARATOR;
-      graphics.blit(RenderPipelines.GUI_TEXTURED, headerSeparator, this.getX(), this.getY() - 2, 0.0F, 0.0F, this.getWidth(), 2, 32, 2);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, footerSeparator, this.getX(), this.getBottom(), 0.0F, 0.0F, this.getWidth(), 2, 32, 2);
+      Screen.extractListSeparators(graphics, this.getX(), this.getY(), this.getBottom(), this.getWidth(), 2, this.minecraft.level != null);
    }
 
    protected void extractListBackground(final GuiGraphicsExtractor graphics) {
-      Identifier menuListBackground = this.minecraft.level == null ? MENU_LIST_BACKGROUND : INWORLD_MENU_LIST_BACKGROUND;
-      graphics.blit(RenderPipelines.GUI_TEXTURED, menuListBackground, this.getX(), this.getY(), (float)this.getRight(), (float)(this.getBottom() + (int)this.scrollAmount()), this.getWidth(), this.getHeight(), 32, 32);
+      Identifier menuListBackground = this.minecraft.level == null ? Screen.MENU_LIST_BACKGROUND : Screen.INWORLD_MENU_LIST_BACKGROUND;
+      graphics.blit(GuiPipeline.TEXTURED, menuListBackground, this.getX(), this.getY(), (float)this.getRight(), (float)(this.getBottom() + (int)this.scrollAmount()), this.getWidth(), this.getHeight(), 32, 32);
    }
 
    protected void enableScissor(final GuiGraphicsExtractor graphics) {
-      graphics.enableScissor(Mth.clamp(this.getX(), 0, graphics.guiWidth()), Mth.clamp(this.getY(), 0, graphics.guiHeight()), Mth.clamp(this.getRight(), 0, graphics.guiWidth()), Mth.clamp(this.getBottom(), 0, graphics.guiHeight()));
+      graphics.enableScissor(Math.clamp((long)this.getX(), 0, graphics.guiWidth()), Math.clamp((long)this.getY(), 0, graphics.guiHeight()), Math.clamp((long)this.getRight(), 0, graphics.guiWidth()), Math.clamp((long)this.getBottom(), 0, graphics.guiHeight()));
    }
 
    protected void scrollToEntry(final E entry) {
@@ -338,22 +341,26 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
       return null;
    }
 
-   protected void extractListItems(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   protected void extractListItems(final GuiGraphicsExtractor graphics) {
       for(E child : this.children) {
          if (child.getY() + child.getHeight() >= this.getY() && child.getY() <= this.getBottom()) {
-            this.extractItem(graphics, mouseX, mouseY, a, child);
+            this.extractItem(graphics, child);
          }
       }
 
    }
 
-   protected void extractItem(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a, final E entry) {
-      if (this.entriesCanBeSelected() && this.getSelected() == entry) {
-         int outlineColor = this.isFocused() ? -1 : -8355712;
-         this.extractSelection(graphics, entry, outlineColor);
+   protected void extractItem(final GuiGraphicsExtractor graphics, final E entry) {
+      boolean hoveringEntry = Objects.equals(this.getHovered(), entry);
+      if (this.entriesCanBeSelected()) {
+         if (this.getSelected() == entry) {
+            this.extractSelection(graphics, entry, this.isFocused() ? -1 : -8355712);
+         } else if (hoveringEntry && this.minecraft.getLastInputType().isMouse()) {
+            this.extractSelection(graphics, entry, -8355712);
+         }
       }
 
-      entry.extractContent(graphics, mouseX, mouseY, Objects.equals(this.hovered, entry), a);
+      entry.extractContent(graphics, hoveringEntry);
    }
 
    protected void extractSelection(final GuiGraphicsExtractor graphics, final E entry, final int outlineColor) {
@@ -386,12 +393,8 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
       return 220;
    }
 
-   public NarratableEntry.NarrationPriority narrationPriority() {
-      if (this.isFocused()) {
-         return NarratableEntry.NarrationPriority.FOCUSED;
-      } else {
-         return this.hovered != null ? NarratableEntry.NarrationPriority.HOVERED : NarratableEntry.NarrationPriority.NONE;
-      }
+   public NarratableEntry.NarrationPriority narrationPriority(final NarrationTrigger narrationTrigger) {
+      return NarratableEntry.NarrationPriority.of(this.isFocused(), this.hovered != null, narrationTrigger);
    }
 
    protected void removeEntries(final List<E> entries) {
@@ -417,17 +420,6 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
       entry.list = this;
    }
 
-   protected void narrateListElementPosition(final NarrationElementOutput output, final E element) {
-      List<E> children = this.children();
-      if (children.size() > 1) {
-         int index = children.indexOf(element);
-         if (index != -1) {
-            output.add(NarratedElementType.POSITION, (Component)Component.translatable("narrator.position.list", index + 1, children.size()));
-         }
-      }
-
-   }
-
    protected abstract static class Entry<E extends Entry<E>> implements LayoutElement, GuiEventListener {
       public static final int CONTENT_PADDING = 2;
       private int x = 0;
@@ -449,7 +441,7 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
          return this.list.getFocused() == this;
       }
 
-      public abstract void extractContent(final GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float a);
+      public abstract void extractContent(final GuiGraphicsExtractor graphics, boolean hovered);
 
       public boolean isMouseOver(final double mx, final double my) {
          return this.getRectangle().containsPoint((int)mx, (int)my);
@@ -533,7 +525,7 @@ public abstract class AbstractSelectionList<E extends AbstractSelectionList.Entr
       private TrackedList() {
          Objects.requireNonNull(AbstractSelectionList.this);
          super();
-         this.delegate = Lists.newArrayList();
+         this.delegate = new ArrayList();
       }
 
       public E get(final int index) {

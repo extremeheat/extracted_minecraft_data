@@ -22,6 +22,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -129,7 +131,7 @@ public class GameTestHelper {
 
    public void killAllEntitiesOfClass(final Class<? extends Entity> baseClass) {
       AABB bounds = this.getBounds();
-      List<? extends Entity> entities = this.getLevel().getEntitiesOfClass(baseClass, bounds.inflate(1.0), (mob) -> !(mob instanceof Player));
+      List<? extends Entity> entities = this.getLevel().getEntitiesOfClass(baseClass, bounds.inflate(1.0), GameTestHelper::isNonPlayerEntity);
       entities.forEach((entity) -> entity.kill(this.getLevel()));
    }
 
@@ -137,7 +139,7 @@ public class GameTestHelper {
       ServerLevel level = this.getLevel();
       Vec3 absoluteVec = this.absoluteVec(pos);
       ItemEntity itemEntity = new ItemEntity(level, absoluteVec.x, absoluteVec.y, absoluteVec.z, new ItemStack(item, 1));
-      itemEntity.setDeltaMovement(0.0, 0.0, 0.0);
+      itemEntity.setDeltaMovement(Vec3.ZERO);
       level.addFreshEntity(itemEntity);
       return itemEntity;
    }
@@ -276,6 +278,10 @@ public class GameTestHelper {
       return (E)this.spawnMob(entityType, pos).withNoFreeWill().spawn();
    }
 
+   public <E extends Mob> E spawnWithNoFreeWill(final EntityType<E> entityType, final BlockPos pos, final @Nullable EntitySpawnReason spawnReason) {
+      return (E)(this.spawnMob(entityType, pos).withNoFreeWill().spawnReason(spawnReason).spawn());
+   }
+
    public <E extends Mob> E spawnWithNoFreeWill(final EntityType<E> entityType, final int x, final int y, final int z) {
       return (E)this.spawnWithNoFreeWill(entityType, new BlockPos(x, y, z));
    }
@@ -290,17 +296,17 @@ public class GameTestHelper {
       return (E)this.spawnWithNoFreeWill(entityType, new Vec3((double)x, (double)y, (double)z));
    }
 
-   public void moveTo(final Mob mob, final float x, final float y, final float z) {
-      this.moveTo(mob, new Vec3((double)x, (double)y, (double)z));
+   public void moveTo(final Entity entity, final float x, final float y, final float z) {
+      this.moveTo(entity, new Vec3((double)x, (double)y, (double)z));
    }
 
-   public void moveTo(final Mob mob, final BlockPos pos) {
-      this.moveTo(mob, Vec3.atBottomCenterOf(pos));
+   public void moveTo(final Entity entity, final BlockPos pos) {
+      this.moveTo(entity, Vec3.atBottomCenterOf(pos));
    }
 
-   public void moveTo(final Mob mob, final Vec3 pos) {
+   public void moveTo(final Entity entity, final Vec3 pos) {
       Vec3 absoluteVec = this.absoluteVec(pos);
-      mob.snapTo(absoluteVec.x, absoluteVec.y, absoluteVec.z, mob.getYRot(), mob.getXRot());
+      entity.snapTo(absoluteVec.x, absoluteVec.y, absoluteVec.z, entity.getYRot(), entity.getXRot());
    }
 
    public GameTestSequence walkTo(final Mob mob, final BlockPos targetPos, final float speedModifier) {
@@ -367,6 +373,11 @@ public class GameTestHelper {
 
          public boolean isClientAuthoritative() {
             return false;
+         }
+
+         public void tick() {
+            super.tick();
+            Gizmos.cuboid(this.getBoundingBox(), GizmoStyle.stroke(-1));
          }
       };
    }
@@ -466,8 +477,16 @@ public class GameTestHelper {
       this.setBlock(blockPos, block.defaultBlockState());
    }
 
+   public void setBlock(final BlockPos blockPos, final Block block, final @Block.UpdateFlags int flags) {
+      this.setBlock(blockPos, block.defaultBlockState(), flags);
+   }
+
    public void setBlock(final BlockPos blockPos, final BlockState state) {
-      this.getLevel().setBlockAndUpdate(this.absolutePos(blockPos), state);
+      this.setBlock(blockPos, (BlockState)state, 3);
+   }
+
+   public void setBlock(final BlockPos blockPos, final BlockState state, final @Block.UpdateFlags int flags) {
+      this.getLevel().setBlock(this.absolutePos(blockPos), state, flags);
    }
 
    public void setBlock(final BlockPos blockPos, final Block block, final Direction direction) {
@@ -475,15 +494,7 @@ public class GameTestHelper {
    }
 
    public void setBlock(final BlockPos blockPos, final BlockState blockState, final Direction direction) {
-      BlockState state = blockState;
-      if (blockState.hasProperty(HorizontalDirectionalBlock.FACING)) {
-         state = (BlockState)blockState.setValue(HorizontalDirectionalBlock.FACING, direction);
-      }
-
-      if (blockState.hasProperty(BlockStateProperties.FACING)) {
-         state = (BlockState)blockState.setValue(BlockStateProperties.FACING, direction);
-      }
-
+      BlockState state = (BlockState)((BlockState)blockState.trySetValue(HorizontalDirectionalBlock.FACING, direction)).trySetValue(BlockStateProperties.FACING, direction);
       this.getLevel().setBlockAndUpdate(this.absolutePos(blockPos), state);
    }
 
@@ -511,6 +522,13 @@ public class GameTestHelper {
       this.assertBlock(pos, (block) -> state.is(blockType), (block) -> Component.translatable("test.error.expected_block", blockType.getName(), block.getName()));
    }
 
+   public void assertBlockPresent(final Block blockType, final BlockPos from, final BlockPos to) {
+      boolean foundBlock = BlockPos.betweenClosedStream(from, to).anyMatch((pos) -> this.getBlockState(pos).is(blockType));
+      if (!foundBlock) {
+         throw this.assertionException((BlockPos)from, (Component)Component.translatable("test.error.expected_block_present", blockType.getName()));
+      }
+   }
+
    public void assertBlockPresent(final Block blockType) {
       AABB aabb = this.getRelativeBounds().contract(1.0, 1.0, 1.0);
       boolean foundBlock = BlockPos.MutableBlockPos.betweenClosedStream(aabb).anyMatch((blockPos) -> this.getBlockState(blockPos).is(blockType));
@@ -521,6 +539,13 @@ public class GameTestHelper {
 
    public void assertBlockNotPresent(final Block blockType, final int x, final int y, final int z) {
       this.assertBlockNotPresent(blockType, new BlockPos(x, y, z));
+   }
+
+   public void assertBlockNotPresent(final Block blockType, final BlockPos from, final BlockPos to) {
+      boolean foundBlock = BlockPos.betweenClosedStream(from, to).anyMatch((pos) -> this.getBlockState(pos).is(blockType));
+      if (foundBlock) {
+         throw this.assertionException((BlockPos)from, (Component)Component.translatable("test.error.unexpected_block", blockType.getName()));
+      }
    }
 
    public void assertBlockNotPresent(final Block blockType, final BlockPos pos) {
@@ -545,22 +570,18 @@ public class GameTestHelper {
 
    public <T extends Comparable<T>> void assertBlockProperty(final BlockPos pos, final Property<T> property, final T value) {
       BlockState blockState = this.getBlockState(pos);
-      boolean hasProperty = blockState.hasProperty(property);
-      if (!hasProperty) {
+      T propertyValue = blockState.getValueOrElse(property, (Comparable)null);
+      if (propertyValue == null) {
          throw this.assertionException(pos, "test.error.block_property_missing", property.getName(), value);
-      } else if (!blockState.getValue(property).equals(value)) {
+      } else if (!propertyValue.equals(value)) {
          throw this.assertionException(pos, "test.error.block_property_mismatch", property.getName(), value, blockState.getValue(property));
       }
    }
 
    public <T extends Comparable<T>> void assertBlockProperty(final BlockPos pos, final Property<T> property, final Predicate<T> predicate, final Component errorMessage) {
       this.assertBlockState(pos, (blockState) -> {
-         if (!blockState.hasProperty(property)) {
-            return false;
-         } else {
-            T value = (T)blockState.getValue(property);
-            return predicate.test(value);
-         }
+         T value = (T)blockState.getValueOrElse(property, (Comparable)null);
+         return value != null && predicate.test(value);
       }, (state) -> errorMessage);
    }
 
@@ -1165,6 +1186,10 @@ public class GameTestHelper {
 
    private static Component getItemName(final Item itemType) {
       return (Component)itemType.components().getOrDefault(DataComponents.ITEM_NAME, CommonComponents.EMPTY);
+   }
+
+   public static boolean isNonPlayerEntity(final Entity entity) {
+      return !(entity instanceof Player) || !entity.isClientAuthoritative();
    }
 
    private class TestBlockPlaceContext extends BlockPlaceContext {

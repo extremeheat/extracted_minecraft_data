@@ -30,6 +30,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.PlayerRideableJumping;
+import net.minecraft.world.entity.Saddleable;
 import net.minecraft.world.entity.SlotAccess;
 import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.TamableAnimal;
@@ -46,7 +47,6 @@ import net.minecraft.world.inventory.AbstractMountInventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemUtils;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.equipment.Equippable;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
@@ -59,7 +59,7 @@ import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-public abstract class AbstractNautilus extends TamableAnimal implements PlayerRideableJumping, HasCustomInventoryScreen {
+public abstract class AbstractNautilus extends TamableAnimal implements PlayerRideableJumping, HasCustomInventoryScreen, Saddleable {
    public static final int INVENTORY_SLOT_OFFSET = 500;
    public static final int INVENTORY_ROWS = 3;
    public static final int SMALL_RESTRICTION_RADIUS = 16;
@@ -253,10 +253,10 @@ public abstract class AbstractNautilus extends TamableAnimal implements PlayerRi
 
    private void spawnBubbles() {
       double speed = this.getDeltaMovement().length();
-      double bubbleProbability = Mth.clamp(speed * 2.0, 0.15000000596046448, 1.0);
+      double bubbleProbability = Math.clamp(speed * 2.0, 0.15000000596046448, 1.0);
       if ((double)this.random.nextFloat() < bubbleProbability) {
          float yRot = this.getYRot();
-         float xRot = Mth.clamp(this.getXRot(), -10.0F, 10.0F);
+         float xRot = Math.clamp(this.getXRot(), -10.0F, 10.0F);
          Vec3 mouthDirectionVector = calculateViewVector(xRot, yRot);
          double spread = this.random.nextDouble() * 0.8 * (1.0 + speed);
          double dx = ((double)this.random.nextFloat() - 0.5) * spread;
@@ -352,6 +352,10 @@ public abstract class AbstractNautilus extends TamableAnimal implements PlayerRi
       return null;
    }
 
+   public SoundEvent getRidingSound() {
+      return SoundEvents.NAUTILUS_RIDING;
+   }
+
    public InteractionResult interact(final Player player, final InteractionHand hand, final Vec3 location) {
       this.setPersistenceRequired();
       return super.interact(player, hand, location);
@@ -372,7 +376,7 @@ public abstract class AbstractNautilus extends TamableAnimal implements PlayerRi
                return InteractionResult.SUCCESS_SERVER;
             }
 
-            if (this.isFood(itemStack) && this.getHealth() < this.getMaxHealth()) {
+            if (this.isFood(itemStack) && this.canHealNaturally()) {
                this.feed(player, hand, itemStack, 2.0F, 1.0F);
                return InteractionResult.SUCCESS;
             }
@@ -421,22 +425,14 @@ public abstract class AbstractNautilus extends TamableAnimal implements PlayerRi
       return wasHurt;
    }
 
-   public boolean canBeAffected(final MobEffectInstance newEffect) {
-      return newEffect.getEffect() == MobEffects.POISON ? false : super.canBeAffected(newEffect);
-   }
-
    public SpawnGroupData finalizeSpawn(final ServerLevelAccessor level, final DifficultyInstance difficulty, final EntitySpawnReason spawnReason, final @Nullable SpawnGroupData groupData) {
       RandomSource random = level.getRandom();
       NautilusAi.initMemories(this, random);
       return super.finalizeSpawn(level, difficulty, spawnReason, groupData);
    }
 
-   protected Holder<SoundEvent> getEquipSound(final EquipmentSlot slot, final ItemStack stack, final Equippable equippable) {
-      if (slot == EquipmentSlot.SADDLE && this.isUnderWater()) {
-         return SoundEvents.NAUTILUS_SADDLE_UNDERWATER_EQUIP;
-      } else {
-         return (Holder<SoundEvent>)(slot == EquipmentSlot.SADDLE ? SoundEvents.NAUTILUS_SADDLE_EQUIP : super.getEquipSound(slot, stack, equippable));
-      }
+   public Holder<SoundEvent> getSaddleEquipSound() {
+      return this.isUnderWater() ? SoundEvents.NAUTILUS_SADDLE_UNDERWATER_EQUIP : SoundEvents.NAUTILUS_SADDLE_EQUIP;
    }
 
    public final int getInventorySize() {

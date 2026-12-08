@@ -1,8 +1,8 @@
 package net.minecraft.client.renderer.entity;
 
-import com.google.common.collect.Lists;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
@@ -44,7 +44,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
    private static final float EYE_BED_OFFSET = 0.1F;
    protected M model;
    protected final ItemModelResolver itemModelResolver;
-   protected final List<RenderLayer<S, M>> layers = Lists.newArrayList();
+   protected final List<RenderLayer<S, M>> layers = new ArrayList();
 
    public LivingEntityRenderer(final EntityRendererProvider.Context context, final M model, final float shadow) {
       super(context);
@@ -233,7 +233,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
 
    public boolean isEntityUpsideDown(final T mob) {
       Component customName = mob.getCustomName();
-      return customName != null && isUpsideDownName(customName.getString());
+      return customName != null && isUpsideDownName(customName.getString(11));
    }
 
    protected static boolean isUpsideDownName(final String name) {
@@ -323,7 +323,7 @@ public abstract class LivingEntityRenderer<T extends LivingEntity, S extends Liv
       if (var4 instanceof LivingEntity riding) {
          float bodyRot = Mth.rotLerp(partialTicks, riding.yBodyRotO, riding.yBodyRot);
          float maxHeadDiff = 85.0F;
-         float headDiff = Mth.clamp(Mth.wrapDegrees(headRot - bodyRot), -85.0F, 85.0F);
+         float headDiff = Math.clamp(Mth.wrapDegrees(headRot - bodyRot), -85.0F, 85.0F);
          bodyRot = headRot - headDiff;
          if (Math.abs(headDiff) > 50.0F) {
             bodyRot += headDiff * 0.2F;

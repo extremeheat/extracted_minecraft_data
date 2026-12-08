@@ -8,7 +8,8 @@ import net.minecraft.advancements.AdvancementType;
 import net.minecraft.advancements.DisplayInfo;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
@@ -46,7 +47,7 @@ public class AdvancementToast implements Toast {
       }
    }
 
-   public @Nullable SoundEvent getSoundEvent() {
+   public @Nullable Holder<SoundEvent> getSoundEvent() {
       return this.isChallengeAdvancement() ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : null;
    }
 
@@ -57,7 +58,7 @@ public class AdvancementToast implements Toast {
 
    public void extractRenderState(final GuiGraphicsExtractor graphics, final Font font, final long fullyVisibleForMs) {
       DisplayInfo display = (DisplayInfo)this.advancement.value().display().orElse((Object)null);
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)BACKGROUND_SPRITE, 0, 0, this.width(), this.height());
+      graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)BACKGROUND_SPRITE, 0, 0, this.width(), this.height());
       if (display != null) {
          List<FormattedCharSequence> lines = font.split(display.title(), 125);
          int titleColor = display.type() == AdvancementType.CHALLENGE ? -30465 : -256;
@@ -68,10 +69,10 @@ public class AdvancementToast implements Toast {
             int unlockTextTime = 1500;
             float unlockFadeTime = 300.0F;
             if (fullyVisibleForMs < 1500L) {
-               int alpha = Mth.floor(Mth.clamp((float)(1500L - fullyVisibleForMs) / 300.0F, 0.0F, 1.0F) * 255.0F);
+               int alpha = Mth.floor(Math.clamp((float)(1500L - fullyVisibleForMs) / 300.0F, 0.0F, 1.0F) * 255.0F);
                graphics.text(font, (Component)display.type().getDisplayName(), 30, 11, ARGB.color(alpha, titleColor), false);
             } else {
-               int alpha = Mth.floor(Mth.clamp((float)(fullyVisibleForMs - 1500L) / 300.0F, 0.0F, 1.0F) * 252.0F);
+               int alpha = Mth.floor(Math.clamp((float)(fullyVisibleForMs - 1500L) / 300.0F, 0.0F, 1.0F) * 252.0F);
                int var10000 = this.height() / 2;
                int var10001 = lines.size();
                Objects.requireNonNull(font);

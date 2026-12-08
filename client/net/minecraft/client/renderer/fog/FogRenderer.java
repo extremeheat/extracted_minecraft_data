@@ -1,6 +1,5 @@
 package net.minecraft.client.renderer.fog;
 
-import com.google.common.collect.Lists;
 import com.mojang.blaze3d.buffers.Std140Builder;
 import com.mojang.blaze3d.buffers.Std140SizeCalculator;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -33,7 +32,7 @@ import org.lwjgl.system.MemoryStack;
 
 public class FogRenderer implements AutoCloseable {
    public static final int FOG_UBO_SIZE = (new Std140SizeCalculator()).putVec4().putFloat().putFloat().putFloat().putFloat().putFloat().putFloat().get();
-   private static final List<FogEnvironment> FOG_ENVIRONMENTS = Lists.newArrayList(new FogEnvironment[]{new LavaFogEnvironment(), new PowderedSnowFogEnvironment(), new BlindnessFogEnvironment(), new DarknessFogEnvironment(), new WaterFogEnvironment(), new AtmosphericFogEnvironment()});
+   private static final List<FogEnvironment> FOG_ENVIRONMENTS = List.of(new LavaFogEnvironment(), new PowderedSnowFogEnvironment(), new BlindnessFogEnvironment(), new DarknessFogEnvironment(), new WaterFogEnvironment(), new AtmosphericFogEnvironment());
    private static boolean fogEnabled = true;
    private final GpuBuffer emptyBuffer;
    private final MappableRingBuffer regularBuffer;
@@ -114,7 +113,7 @@ public class FogRenderer implements AutoCloseable {
       } else {
          Vector3fc color = colorSourceEnvironment.getBaseColor(level, camera, renderDistance, partialTicks);
          float voidDarknessOnsetRange = level.getLevelData().voidDarknessOnsetRange();
-         float darkness = Mth.clamp((voidDarknessOnsetRange + (float)level.getMinY() - (float)camera.position().y) / voidDarknessOnsetRange, 0.0F, 1.0F);
+         float darkness = Math.clamp((voidDarknessOnsetRange + (float)level.getMinY() - (float)camera.position().y) / voidDarknessOnsetRange, 0.0F, 1.0F);
          if (darknessModifyingEnvironment != null) {
             LivingEntity livingEntity = (LivingEntity)entity;
             darkness = darknessModifyingEnvironment.getModifiedDarkness(livingEntity, darkness, partialTicks);
@@ -173,7 +172,7 @@ public class FogRenderer implements AutoCloseable {
       return fogEnabled = !fogEnabled;
    }
 
-   public FogData setupFog(final Camera camera, final int renderDistanceInChunks, final DeltaTracker deltaTracker, final float darkenWorldAmount, final ClientLevel level) {
+   public FogData setupFog(final Camera camera, final int renderDistanceInChunks, final DeltaTracker deltaTracker, final float darkenWorldAmount, final ClientLevel level, final boolean shouldCreateBossFog) {
       float partialTickTime = deltaTracker.getGameTimeDeltaPartialTick(false);
       float renderDistanceInBlocks = (float)(renderDistanceInChunks * 16);
       FogType fogType = this.getFogType(camera);
@@ -188,9 +187,10 @@ public class FogRenderer implements AutoCloseable {
          }
       }
 
-      float renderDistanceFogSpan = Mth.clamp(renderDistanceInBlocks / 10.0F, 4.0F, 64.0F);
+      float renderDistanceFogSpan = Math.clamp(renderDistanceInBlocks / 10.0F, 4.0F, 64.0F);
       fog.renderDistanceStart = renderDistanceInBlocks - renderDistanceFogSpan;
       fog.renderDistanceEnd = renderDistanceInBlocks;
+      fog.shouldCreateBossFog = shouldCreateBossFog;
       return fog;
    }
 
@@ -202,7 +202,7 @@ public class FogRenderer implements AutoCloseable {
    }
 
    private FogType getFogType(final Camera camera) {
-      FogType blockFogType = camera.getFluidInCamera();
+      FogType blockFogType = camera.getFogType();
       return blockFogType == FogType.NONE ? FogType.ATMOSPHERIC : blockFogType;
    }
 

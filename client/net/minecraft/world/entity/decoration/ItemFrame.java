@@ -4,13 +4,9 @@ import java.util.Objects;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -97,11 +93,6 @@ public class ItemFrame extends HangingEntity {
       this.recalculateBoundingBox();
    }
 
-   protected final void recalculateBoundingBox() {
-      super.recalculateBoundingBox();
-      this.syncPacketPositionCodec(this.getX(), this.getY(), this.getZ());
-   }
-
    protected AABB calculateBoundingBox(final BlockPos blockPos, final Direction direction) {
       return this.createBoundingBox(blockPos, direction, this.hasFramedMap());
    }
@@ -125,7 +116,7 @@ public class ItemFrame extends HangingEntity {
    public boolean survives() {
       if (this.fixed) {
          return true;
-      } else if (this.hasLevelCollision(this.getPopBox())) {
+      } else if (this.collidesWithBlocks(this.getPopBox())) {
          return false;
       } else {
          BlockState state = this.level().getBlockState(this.pos.relative(this.getDirection().getOpposite()));
@@ -147,8 +138,9 @@ public class ItemFrame extends HangingEntity {
 
    }
 
-   protected void onKilled() {
+   public void kill(final ServerLevel level) {
       this.removeFramedMap(this.getItem());
+      super.kill(level);
    }
 
    private boolean shouldDamageDropItem(final DamageSource source) {
@@ -174,7 +166,7 @@ public class ItemFrame extends HangingEntity {
          } else if (this.shouldDamageDropItem(source)) {
             this.dropItem(level, source.getEntity(), false);
             this.gameEvent(GameEvent.BLOCK_CHANGE, source.getEntity());
-            this.playSound(this.getRemoveItemSound(), 1.0F, 1.0F);
+            this.playSound(this.getRemoveItemSound());
             return true;
          } else {
             return super.hurtServer(level, source, damage);
@@ -195,7 +187,7 @@ public class ItemFrame extends HangingEntity {
    }
 
    public void dropItem(final ServerLevel level, final @Nullable Entity causedBy) {
-      this.playSound(this.getBreakSound(), 1.0F, 1.0F);
+      this.playSound(this.getBreakSound());
       this.dropItem(level, causedBy, true);
       this.gameEvent(GameEvent.BLOCK_CHANGE, causedBy);
    }
@@ -205,7 +197,7 @@ public class ItemFrame extends HangingEntity {
    }
 
    public void playPlacementSound() {
-      this.playSound(this.getPlaceSound(), 1.0F, 1.0F);
+      this.playSound(this.getPlaceSound());
    }
 
    public SoundEvent getPlaceSound() {
@@ -230,15 +222,16 @@ public class ItemFrame extends HangingEntity {
                }
             }
 
+            float yItemOffset = this.getDirection() == Direction.DOWN ? -0.25F : 0.0F;
             if (withFrame) {
-               this.spawnAtLocation(level, this.getFrameItemStackWithData());
+               this.spawnAtLocation(level, this.getFrameItemStackWithData(), yItemOffset);
             }
 
             if (!itemStack.isEmpty()) {
                itemStack = itemStack.copy();
                this.removeFramedMap(itemStack);
                if (this.random.nextFloat() < this.dropChance) {
-                  this.spawnAtLocation(level, itemStack);
+                  this.spawnAtLocation(level, itemStack, yItemOffset);
                }
             }
 
@@ -281,7 +274,7 @@ public class ItemFrame extends HangingEntity {
       this.onItemChanged(itemStack);
       this.getEntityData().set(DATA_ITEM, itemStack);
       if (!itemStack.isEmpty()) {
-         this.playSound(this.getAddItemSound(), 1.0F, 1.0F);
+         this.playSound(this.getAddItemSound());
       }
 
       if (updateNeighbours && this.pos != null) {
@@ -378,7 +371,7 @@ public class ItemFrame extends HangingEntity {
                return InteractionResult.PASS;
             }
          } else {
-            this.playSound(this.getRotateItemSound(), 1.0F, 1.0F);
+            this.playSound(this.getRotateItemSound());
             this.setRotation(this.getRotation() + 1);
             this.gameEvent(GameEvent.BLOCK_CHANGE, player);
             return InteractionResult.SUCCESS;
@@ -394,15 +387,6 @@ public class ItemFrame extends HangingEntity {
 
    public int getAnalogOutput() {
       return this.getItem().isEmpty() ? 0 : this.getRotation() % 8 + 1;
-   }
-
-   public Packet<ClientGamePacketListener> getAddEntityPacket(final ServerEntity serverEntity) {
-      return new ClientboundAddEntityPacket(this, this.getDirection().get3DDataValue(), this.getPos());
-   }
-
-   public void recreateFromPacket(final ClientboundAddEntityPacket packet) {
-      super.recreateFromPacket(packet);
-      this.setDirection(Direction.from3DDataValue(packet.getData()));
    }
 
    public ItemStack getPickResult() {

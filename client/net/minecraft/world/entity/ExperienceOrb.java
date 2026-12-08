@@ -3,6 +3,7 @@ package net.minecraft.world.entity;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -11,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.ExtraCodecs;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -19,6 +21,7 @@ import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.AABB;
@@ -42,6 +45,7 @@ public class ExperienceOrb extends Entity {
    private int health;
    private int count;
    private @Nullable Player followingPlayer;
+   private final RandomSource synchronizedRandom;
 
    public ExperienceOrb(final Level level, final double x, final double y, final double z, final int value) {
       this(level, new Vec3(x, y, z), Vec3.ZERO, value);
@@ -73,6 +77,7 @@ public class ExperienceOrb extends Entity {
       this.age = 0;
       this.health = 5;
       this.count = 1;
+      this.synchronizedRandom = RandomSource.create(0L);
    }
 
    protected void unstuckIfPossible(final double maxDistance) {
@@ -106,7 +111,9 @@ public class ExperienceOrb extends Entity {
          }
 
          if (this.level().getFluidState(this.blockPosition()).is(FluidTags.LAVA)) {
-            this.setDeltaMovement((double)((this.random.nextFloat() - this.random.nextFloat()) * 0.2F), 0.20000000298023224, (double)((this.random.nextFloat() - this.random.nextFloat()) * 0.2F));
+            this.setSynchronizedRandomSeed(this.synchronizedRandom);
+            this.setDeltaMovement((double)((this.synchronizedRandom.nextFloat() - this.synchronizedRandom.nextFloat()) * 0.2F), 0.20000000298023224, (double)((this.synchronizedRandom.nextFloat() - this.synchronizedRandom.nextFloat()) * 0.2F));
+            this.needsSync = true;
          }
 
          if (this.tickCount % 20 == 1) {
@@ -148,7 +155,7 @@ public class ExperienceOrb extends Entity {
    }
 
    private void followNearbyPlayer() {
-      if (this.followingPlayer == null || this.followingPlayer.isSpectator() || this.followingPlayer.distanceToSqr(this) > 64.0) {
+      if (this.followingPlayer == null || this.followingPlayer.isRemoved() || this.followingPlayer.isSpectator() || this.followingPlayer.distanceToSqr(this) > 64.0) {
          Player nearestPlayer = this.level().getNearestPlayer(this, 8.0);
          if (nearestPlayer != null && !nearestPlayer.isSpectator() && !nearestPlayer.isDeadOrDying()) {
             this.followingPlayer = nearestPlayer;
@@ -161,7 +168,7 @@ public class ExperienceOrb extends Entity {
          Vec3 delta = new Vec3(this.followingPlayer.getX() - this.getX(), this.followingPlayer.getY() + (double)this.followingPlayer.getEyeHeight() / 2.0 - this.getY(), this.followingPlayer.getZ() - this.getZ());
          double length = delta.lengthSqr();
          double power = 1.0 - Math.sqrt(length) / 8.0;
-         this.setDeltaMovement(this.getDeltaMovement().add(delta.normalize().scale(power * power * 0.1)));
+         this.addDeltaMovement(delta.normalize().scale(power * power * 0.1));
       }
 
    }
@@ -227,7 +234,7 @@ public class ExperienceOrb extends Entity {
       this.setDeltaMovement(movement.x * 0.9900000095367432, Math.min(movement.y + 5.000000237487257E-4, 0.05999999865889549), movement.z * 0.9900000095367432);
    }
 
-   protected void doWaterSplashEffect() {
+   protected void onEnterFluid(final Holder<Fluid> fluid) {
    }
 
    public final boolean hurtClient(final DamageSource source) {

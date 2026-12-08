@@ -1,9 +1,9 @@
 package net.minecraft.world.level.block.entity;
 
-import com.google.common.collect.Lists;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
@@ -59,7 +59,7 @@ public class BeehiveBlockEntity extends BlockEntity {
    private static final int MIN_TICKS_BEFORE_REENTERING_HIVE = 400;
    private static final int MIN_OCCUPATION_TICKS_NECTAR = 2400;
    public static final int MIN_OCCUPATION_TICKS_NECTARLESS = 600;
-   private final List<BeeData> stored = Lists.newArrayList();
+   private final List<BeeData> stored = new ArrayList();
    private @Nullable BlockPos savedFlowerPos;
 
    public BeehiveBlockEntity(final BlockPos worldPosition, final BlockState blockState) {
@@ -106,7 +106,7 @@ public class BeehiveBlockEntity extends BlockEntity {
    }
 
    private List<Entity> releaseAllOccupants(final BlockState state, final BeeReleaseStatus releaseStatus) {
-      List<Entity> spawned = Lists.newArrayList();
+      List<Entity> spawned = new ArrayList();
       this.stored.removeIf((occupantEntry) -> releaseOccupant(this.level, this.worldPosition, state, occupantEntry.toOccupant(), spawned, releaseStatus, this.savedFlowerPos));
       if (!spawned.isEmpty()) {
          super.setChanged();
@@ -141,7 +141,7 @@ public class BeehiveBlockEntity extends BlockEntity {
             }
 
             BlockPos blockPos = this.getBlockPos();
-            this.level.playSound((Entity)null, (double)blockPos.getX(), (double)blockPos.getY(), (double)blockPos.getZ(), SoundEvents.BEEHIVE_ENTER, SoundSource.BLOCKS, 1.0F, 1.0F);
+            this.level.playSound((Entity)null, (double)blockPos.getX(), (double)blockPos.getY(), (double)blockPos.getZ(), SoundEvents.BEEHIVE_ENTER, SoundSource.BLOCKS);
             this.level.gameEvent(GameEvent.BLOCK_CHANGE, blockPos, GameEvent.Context.of(bee, this.getBlockState()));
          }
 
@@ -200,7 +200,7 @@ public class BeehiveBlockEntity extends BlockEntity {
                   entity.snapTo(spawnX, spawnY, spawnZ, entity.getYRot(), entity.getXRot());
                }
 
-               level.playSound((Entity)null, (BlockPos)blockPos, SoundEvents.BEEHIVE_EXIT, SoundSource.BLOCKS, 1.0F, 1.0F);
+               level.playSound((Entity)null, (BlockPos)blockPos, SoundEvents.BEEHIVE_EXIT, SoundSource.BLOCKS);
                level.gameEvent(GameEvent.BLOCK_CHANGE, blockPos, GameEvent.Context.of(entity, level.getBlockState(blockPos)));
                return level.addFreshEntity(entity);
             } else {
@@ -241,7 +241,7 @@ public class BeehiveBlockEntity extends BlockEntity {
          double x = (double)blockPos.getX() + 0.5;
          double y = (double)blockPos.getY();
          double z = (double)blockPos.getZ() + 0.5;
-         level.playSound((Entity)null, x, y, z, SoundEvents.BEEHIVE_WORK, SoundSource.BLOCKS, 1.0F, 1.0F);
+         level.playSound((Entity)null, x, y, z, SoundEvents.BEEHIVE_WORK, SoundSource.BLOCKS);
       }
 
    }

@@ -14,9 +14,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.Optionull;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.Hud;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
@@ -30,6 +30,7 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.scores.DisplaySlot;
 import net.minecraft.world.scores.Objective;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.ReadOnlyScoreInfo;
@@ -38,7 +39,7 @@ import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import org.jspecify.annotations.Nullable;
 
-public class PlayerTabOverlay {
+public class PlayerTabOverlay implements Renderable {
    private static final Identifier PING_UNKNOWN_SPRITE = Identifier.withDefaultNamespace("icon/ping_unknown");
    private static final Identifier PING_1_SPRITE = Identifier.withDefaultNamespace("icon/ping_1");
    private static final Identifier PING_2_SPRITE = Identifier.withDefaultNamespace("icon/ping_2");
@@ -92,7 +93,20 @@ public class PlayerTabOverlay {
       return this.minecraft.player.connection.getListedOnlinePlayers().stream().sorted(PLAYER_COMPARATOR).limit(80L).toList();
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int screenWidth, final Scoreboard scoreboard, final @Nullable Objective displayObjective) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      Scoreboard scoreboard = this.minecraft.level.getScoreboard();
+      Objective displayObjective = scoreboard.getDisplayObjective(DisplaySlot.LIST);
+      if (!this.minecraft.options.keyPlayerList.isDown() || this.minecraft.isLocalServer() && this.minecraft.player.connection.getListedOnlinePlayers().size() <= 1 && displayObjective == null) {
+         this.setVisible(false);
+      } else {
+         this.setVisible(true);
+         graphics.nextStratum();
+         this.extractContents(graphics, graphics.guiWidth(), scoreboard, displayObjective);
+      }
+
+   }
+
+   private void extractContents(final GuiGraphicsExtractor graphics, final int screenWidth, final Scoreboard scoreboard, final @Nullable Objective displayObjective) {
       List<PlayerInfo> playerInfos = this.getPlayerInfos();
       List<ScoreDisplayEntry> entriesToDisplay = new ArrayList(playerInfos.size());
       int spacerWidth = this.minecraft.font.width(" ");
@@ -259,7 +273,7 @@ public class PlayerTabOverlay {
          sprite = PING_1_SPRITE;
       }
 
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)sprite, xo + slotWidth - 11, yo, 10, 8);
+      graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)sprite, xo + slotWidth - 11, yo, 10, 8);
    }
 
    private void extractTablistScore(final Objective displayObjective, final int yo, final ScoreDisplayEntry entry, final int left, final int right, final UUID profileId, final GuiGraphicsExtractor graphics) {
@@ -280,7 +294,7 @@ public class PlayerTabOverlay {
       if (fullHearts > 0) {
          int widthPerHeart = Mth.floor(Math.min((float)(right - left - 4) / (float)heartsToRender, 9.0F));
          if (widthPerHeart <= 3) {
-            float pct = Mth.clamp((float)score / 20.0F, 0.0F, 1.0F);
+            float pct = Math.clamp((float)score / 20.0F, 0.0F, 1.0F);
             int color = (int)((1.0F - pct) * 255.0F) << 16 | (int)(pct * 255.0F) << 8;
             float hearts = (float)score / 2.0F;
             Component hpText = Component.translatable("multiplayer.player.list.hp", hearts);
@@ -296,27 +310,27 @@ public class PlayerTabOverlay {
             Identifier sprite = blink ? HEART_CONTAINER_BLINKING_SPRITE : HEART_CONTAINER_SPRITE;
 
             for(int heart = fullHearts; heart < heartsToRender; ++heart) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)sprite, left + heart * widthPerHeart, yo, 9, 9);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)sprite, left + heart * widthPerHeart, yo, 9, 9);
             }
 
             for(int heart = 0; heart < fullHearts; ++heart) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)sprite, left + heart * widthPerHeart, yo, 9, 9);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)sprite, left + heart * widthPerHeart, yo, 9, 9);
                if (blink) {
                   if (heart * 2 + 1 < health.displayedValue()) {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HEART_FULL_BLINKING_SPRITE, left + heart * widthPerHeart, yo, 9, 9);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HEART_FULL_BLINKING_SPRITE, left + heart * widthPerHeart, yo, 9, 9);
                   }
 
                   if (heart * 2 + 1 == health.displayedValue()) {
-                     graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)HEART_HALF_BLINKING_SPRITE, left + heart * widthPerHeart, yo, 9, 9);
+                     graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)HEART_HALF_BLINKING_SPRITE, left + heart * widthPerHeart, yo, 9, 9);
                   }
                }
 
                if (heart * 2 + 1 < score) {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)(heart >= 10 ? HEART_ABSORBING_FULL_BLINKING_SPRITE : HEART_FULL_SPRITE), left + heart * widthPerHeart, yo, 9, 9);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)(heart >= 10 ? HEART_ABSORBING_FULL_BLINKING_SPRITE : HEART_FULL_SPRITE), left + heart * widthPerHeart, yo, 9, 9);
                }
 
                if (heart * 2 + 1 == score) {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)(heart >= 10 ? HEART_ABSORBING_HALF_BLINKING_SPRITE : HEART_HALF_SPRITE), left + heart * widthPerHeart, yo, 9, 9);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)(heart >= 10 ? HEART_ABSORBING_HALF_BLINKING_SPRITE : HEART_HALF_SPRITE), left + heart * widthPerHeart, yo, 9, 9);
                }
             }
 

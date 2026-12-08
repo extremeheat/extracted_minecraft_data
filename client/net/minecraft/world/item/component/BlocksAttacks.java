@@ -75,14 +75,14 @@ public record BlocksAttacks(float blockDelaySeconds, float disableCooldownScale,
       return Math.round(this.blockDelaySeconds * 20.0F);
    }
 
-   public float resolveBlockedDamage(final DamageSource source, final float dealtDamage, final double angle) {
+   public Optional<Float> resolveBlockedDamage(final DamageSource source, final float dealtDamage, final double angle) {
       float blockedDamage = 0.0F;
 
       for(DamageReduction reduction : this.damageReductions) {
          blockedDamage += reduction.resolve(source, dealtDamage, angle);
       }
 
-      return Mth.clamp(blockedDamage, 0.0F, dealtDamage);
+      return blockedDamage > 0.0F ? Optional.of(Math.min(blockedDamage, dealtDamage)) : Optional.empty();
    }
 
    static {
@@ -101,7 +101,7 @@ public record BlocksAttacks(float blockDelaySeconds, float disableCooldownScale,
          if (angle > (double)(0.017453292F * this.horizontalBlockingAngle)) {
             return 0.0F;
          } else {
-            return this.type.isPresent() && !((HolderSet)this.type.get()).contains(source.typeHolder()) ? 0.0F : Mth.clamp(this.base + this.factor * dealtDamage, 0.0F, dealtDamage);
+            return this.type.isPresent() && !((HolderSet)this.type.get()).contains(source.typeHolder()) ? 0.0F : Math.clamp(this.base + this.factor * dealtDamage, 0.0F, dealtDamage);
          }
       }
 

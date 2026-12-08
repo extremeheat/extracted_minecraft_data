@@ -5,7 +5,8 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.Holder;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.TrailParticleOption;
 import net.minecraft.nbt.CompoundTag;
@@ -115,7 +116,7 @@ public class CreakingHeartBlockEntity extends BlockEntity {
                         if (creaking != null) {
                            entity.setCreakingInfo(creaking);
                            creaking.makeSound(SoundEvents.CREAKING_SPAWN);
-                           level.playSound((Entity)null, (BlockPos)entity.getBlockPos(), SoundEvents.CREAKING_HEART_SPAWN, SoundSource.BLOCKS, 1.0F, 1.0F);
+                           level.playSound((Entity)null, (BlockPos)entity.getBlockPos(), SoundEvents.CREAKING_HEART_SPAWN, SoundSource.BLOCKS);
                         }
                      }
 
@@ -219,7 +220,7 @@ public class CreakingHeartBlockEntity extends BlockEntity {
       return ClientboundBlockEntityDataPacket.create(this);
    }
 
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return this.saveCustomOnly(registries);
    }
 
@@ -236,7 +237,7 @@ public class CreakingHeartBlockEntity extends BlockEntity {
 
                   for(int i = 0; i < numberOfClumps; ++i) {
                      this.spreadResin(serverLevel).ifPresent((blockPos) -> {
-                        this.level.playSound((Entity)null, (BlockPos)blockPos, SoundEvents.RESIN_PLACE, SoundSource.BLOCKS, 1.0F, 1.0F);
+                        this.level.playSound((Entity)null, (BlockPos)blockPos, (Holder)((Holder)((Optional)SoundEvents.RESIN.placeSound()).orElseThrow()), SoundSource.BLOCKS);
                         this.level.gameEvent(GameEvent.BLOCK_PLACE, blockPos, GameEvent.Context.of(this.getBlockState()));
                      });
                   }

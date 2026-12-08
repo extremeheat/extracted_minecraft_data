@@ -1,9 +1,8 @@
 package net.minecraft.client.gui.screens.inventory;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -35,7 +34,6 @@ public class AnvilScreen extends ItemCombinerScreen<AnvilMenu> {
       int xo = (this.width - this.imageWidth) / 2;
       int yo = (this.height - this.imageHeight) / 2;
       this.name = new EditBox(this.font, xo + 62, yo + 24, 103, 12, Component.translatable("container.repair"));
-      this.name.setCanLoseFocus(false);
       this.name.setTextColor(-1);
       this.name.setTextColorUneditable(-1);
       this.name.setInvertHighlightedTextColor(false);
@@ -52,23 +50,10 @@ public class AnvilScreen extends ItemCombinerScreen<AnvilMenu> {
       this.minecraft.player.experienceDisplayStartTick = this.minecraft.player.tickCount;
    }
 
-   protected void setInitialFocus() {
-      this.setInitialFocus(this.name);
-   }
-
    public void resize(final int width, final int height) {
       String oldEdit = this.name.getValue();
       this.init(width, height);
       this.name.setValue(oldEdit);
-   }
-
-   public boolean keyPressed(final KeyEvent event) {
-      if (event.isEscape()) {
-         this.minecraft.player.closeContainer();
-         return true;
-      } else {
-         return !this.name.keyPressed(event) && !this.name.canConsumeInput() ? super.keyPressed(event) : true;
-      }
    }
 
    private void onNameChanged(final String name) {
@@ -86,8 +71,8 @@ public class AnvilScreen extends ItemCombinerScreen<AnvilMenu> {
       }
    }
 
-   protected void extractLabels(final GuiGraphicsExtractor graphics, final int xm, final int ym) {
-      super.extractLabels(graphics, xm, ym);
+   protected void extractLabels(final GuiGraphicsExtractor graphics) {
+      super.extractLabels(graphics);
       int cost = ((AnvilMenu)this.menu).getCost();
       if (cost > 0) {
          int color = -8323296;
@@ -114,14 +99,14 @@ public class AnvilScreen extends ItemCombinerScreen<AnvilMenu> {
 
    }
 
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractBackground(graphics, mouseX, mouseY, a);
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)(((AnvilMenu)this.menu).getSlot(0).hasItem() ? TEXT_FIELD_SPRITE : TEXT_FIELD_DISABLED_SPRITE), this.leftPos + 59, this.topPos + 20, 110, 16);
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
+      super.extractBackground(graphics);
+      graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)(((AnvilMenu)this.menu).getSlot(0).hasItem() ? TEXT_FIELD_SPRITE : TEXT_FIELD_DISABLED_SPRITE), this.leftPos + 59, this.topPos + 20, 110, 16);
    }
 
    protected void extractErrorIcon(final GuiGraphicsExtractor graphics, final int xo, final int yo) {
       if ((((AnvilMenu)this.menu).getSlot(0).hasItem() || ((AnvilMenu)this.menu).getSlot(1).hasItem()) && !((AnvilMenu)this.menu).getSlot(((AnvilMenu)this.menu).getResultSlot()).hasItem()) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ERROR_SPRITE, xo + 99, yo + 45, 28, 21);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ERROR_SPRITE, xo + 99, yo + 45, 28, 21);
       }
 
    }
@@ -130,7 +115,9 @@ public class AnvilScreen extends ItemCombinerScreen<AnvilMenu> {
       if (slotIndex == 0) {
          this.name.setValue(itemStack.isEmpty() ? "" : itemStack.getHoverName().getString());
          this.name.setEditable(!itemStack.isEmpty());
-         this.setFocused(this.name);
+         if (!itemStack.isEmpty() && this.minecraft.getLastInputType().isMouse()) {
+            this.setFocused(this.name);
+         }
       }
 
    }

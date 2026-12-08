@@ -1,8 +1,8 @@
 package net.minecraft.world.level.border;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
@@ -42,7 +42,7 @@ public class WorldBorder extends SavedData {
 
    public WorldBorder(final Settings settings) {
       super();
-      this.listeners = Lists.newArrayList();
+      this.listeners = new ArrayList();
       this.damagePerBlock = 0.2;
       this.safeZone = 5.0;
       this.warningTime = 15;
@@ -97,7 +97,7 @@ public class WorldBorder extends SavedData {
    }
 
    public Vec3 clampVec3ToBound(final double x, final double y, final double z) {
-      return new Vec3(Mth.clamp(x, this.getMinX(), this.getMaxX() - 9.999999747378752E-6), y, Mth.clamp(z, this.getMinZ(), this.getMaxZ() - 9.999999747378752E-6));
+      return new Vec3(Math.clamp(x, this.getMinX(), this.getMaxX() - 9.999999747378752E-6), y, Math.clamp(z, this.getMinZ(), this.getMaxZ() - 9.999999747378752E-6));
    }
 
    public double getDistanceToBorder(final Entity entity) {
@@ -119,8 +119,12 @@ public class WorldBorder extends SavedData {
    }
 
    public boolean isInsideCloseToBorder(final Entity source, final AABB boundingBox) {
+      return this.isInsideCloseToBorder(source.getX(), source.getZ(), boundingBox);
+   }
+
+   public boolean isInsideCloseToBorder(final double x, final double z, final AABB boundingBox) {
       double bbMax = Math.max(Mth.absMax(boundingBox.getXsize(), boundingBox.getZsize()), 1.0);
-      return this.getDistanceToBorder(source) < bbMax * 2.0 && this.isWithinBounds(source.getX(), source.getZ(), bbMax);
+      return this.getDistanceToBorder(x, z) < bbMax * 2.0 && this.isWithinBounds(x, z, bbMax);
    }
 
    public BorderStatus getStatus() {
@@ -211,8 +215,8 @@ public class WorldBorder extends SavedData {
 
    }
 
-   protected List<BorderChangeListener> getListeners() {
-      return Lists.newArrayList(this.listeners);
+   private List<BorderChangeListener> getListeners() {
+      return List.copyOf(this.listeners);
    }
 
    public void addListener(final BorderChangeListener listener) {
@@ -344,19 +348,19 @@ public class WorldBorder extends SavedData {
       }
 
       public double getMinX(final float deltaPartialTick) {
-         return Mth.clamp(WorldBorder.this.getCenterX() - Mth.lerp((double)deltaPartialTick, this.getPreviousSize(), this.getSize()) / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
+         return Math.clamp(WorldBorder.this.getCenterX() - Mth.lerp((double)deltaPartialTick, this.getPreviousSize(), this.getSize()) / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
       }
 
       public double getMinZ(final float deltaPartialTick) {
-         return Mth.clamp(WorldBorder.this.getCenterZ() - Mth.lerp((double)deltaPartialTick, this.getPreviousSize(), this.getSize()) / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
+         return Math.clamp(WorldBorder.this.getCenterZ() - Mth.lerp((double)deltaPartialTick, this.getPreviousSize(), this.getSize()) / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
       }
 
       public double getMaxX(final float deltaPartialTick) {
-         return Mth.clamp(WorldBorder.this.getCenterX() + Mth.lerp((double)deltaPartialTick, this.getPreviousSize(), this.getSize()) / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
+         return Math.clamp(WorldBorder.this.getCenterX() + Mth.lerp((double)deltaPartialTick, this.getPreviousSize(), this.getSize()) / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
       }
 
       public double getMaxZ(final float deltaPartialTick) {
-         return Mth.clamp(WorldBorder.this.getCenterZ() + Mth.lerp((double)deltaPartialTick, this.getPreviousSize(), this.getSize()) / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
+         return Math.clamp(WorldBorder.this.getCenterZ() + Mth.lerp((double)deltaPartialTick, this.getPreviousSize(), this.getSize()) / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
       }
 
       public double getSize() {
@@ -459,10 +463,10 @@ public class WorldBorder extends SavedData {
       }
 
       private void updateBox() {
-         this.minX = Mth.clamp(WorldBorder.this.getCenterX() - this.size / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
-         this.minZ = Mth.clamp(WorldBorder.this.getCenterZ() - this.size / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
-         this.maxX = Mth.clamp(WorldBorder.this.getCenterX() + this.size / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
-         this.maxZ = Mth.clamp(WorldBorder.this.getCenterZ() + this.size / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
+         this.minX = Math.clamp(WorldBorder.this.getCenterX() - this.size / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
+         this.minZ = Math.clamp(WorldBorder.this.getCenterZ() - this.size / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
+         this.maxX = Math.clamp(WorldBorder.this.getCenterX() + this.size / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
+         this.maxZ = Math.clamp(WorldBorder.this.getCenterZ() + this.size / 2.0, (double)(-WorldBorder.this.absoluteMaxSize), (double)WorldBorder.this.absoluteMaxSize);
          this.shape = Shapes.join(Shapes.INFINITY, Shapes.box(Math.floor(this.getMinX(0.0F)), -1.0 / 0.0, Math.floor(this.getMinZ(0.0F)), Math.ceil(this.getMaxX(0.0F)), 1.0 / 0.0, Math.ceil(this.getMaxZ(0.0F))), BooleanOp.ONLY_FIRST);
       }
 

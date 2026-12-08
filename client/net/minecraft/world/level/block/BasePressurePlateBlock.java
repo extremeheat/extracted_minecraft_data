@@ -28,7 +28,7 @@ public abstract class BasePressurePlateBlock extends Block {
    protected final BlockSetType type;
 
    protected BasePressurePlateBlock(final BlockBehaviour.Properties properties, final BlockSetType type) {
-      super(properties.sound(type.soundType()));
+      super(properties.sound(type.blockSoundSet()));
       this.type = type;
    }
 
@@ -83,10 +83,10 @@ public abstract class BasePressurePlateBlock extends Block {
       }
 
       if (!isPressed && wasPressed) {
-         level.playSound((Entity)null, pos, this.type.pressurePlateClickOff(), SoundSource.BLOCKS);
+         level.playSound((Entity)null, (BlockPos)pos, this.type.pressurePlateClickOff(), SoundSource.BLOCKS);
          level.gameEvent(sourceEntity, GameEvent.BLOCK_DEACTIVATE, pos);
       } else if (isPressed && !wasPressed) {
-         level.playSound((Entity)null, pos, this.type.pressurePlateClickOn(), SoundSource.BLOCKS);
+         level.playSound((Entity)null, (BlockPos)pos, this.type.pressurePlateClickOn(), SoundSource.BLOCKS);
          level.gameEvent(sourceEntity, GameEvent.BLOCK_ACTIVATE, pos);
       }
 

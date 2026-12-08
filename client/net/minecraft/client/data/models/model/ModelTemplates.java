@@ -17,7 +17,6 @@ public class ModelTemplates {
    public static final ModelTemplate CUBE_COLUMN;
    public static final ModelTemplate CUBE_COLUMN_HORIZONTAL;
    public static final ModelTemplate CUBE_COLUMN_MIRRORED;
-   public static final ModelTemplate CUBE_TOP;
    public static final ModelTemplate CUBE_BOTTOM_TOP;
    public static final ModelTemplate CUBE_BOTTOM_TOP_INDENTED;
    public static final ModelTemplate CUBE_BOTTOM_TOP_INNER_FACES;
@@ -91,6 +90,8 @@ public class ModelTemplates {
    public static final ModelTemplate CROSS;
    public static final ModelTemplate TINTED_CROSS;
    public static final ModelTemplate CROSS_EMISSIVE;
+   public static final ModelTemplate ICICLE;
+   public static final ModelTemplate ICICLE_BASE;
    public static final ModelTemplate FLOWER_POT_CROSS;
    public static final ModelTemplate TINTED_FLOWER_POT_CROSS;
    public static final ModelTemplate FLOWER_POT_CROSS_EMISSIVE;
@@ -234,7 +235,6 @@ public class ModelTemplates {
       CUBE_COLUMN = create("cube_column", TextureSlot.END, TextureSlot.SIDE);
       CUBE_COLUMN_HORIZONTAL = create("cube_column_horizontal", "_horizontal", TextureSlot.END, TextureSlot.SIDE);
       CUBE_COLUMN_MIRRORED = create("cube_column_mirrored", "_mirrored", TextureSlot.END, TextureSlot.SIDE);
-      CUBE_TOP = create("cube_top", TextureSlot.TOP, TextureSlot.SIDE);
       CUBE_BOTTOM_TOP = create("cube_bottom_top", TextureSlot.TOP, TextureSlot.BOTTOM, TextureSlot.SIDE);
       CUBE_BOTTOM_TOP_INDENTED = create("template_cube_bottom_top_indented", TextureSlot.TOP, TextureSlot.BOTTOM, TextureSlot.SIDE);
       CUBE_BOTTOM_TOP_INNER_FACES = create("cube_bottom_top_inner_faces", TextureSlot.TOP, TextureSlot.BOTTOM, TextureSlot.SIDE);
@@ -308,6 +308,8 @@ public class ModelTemplates {
       CROSS = create("cross", TextureSlot.CROSS);
       TINTED_CROSS = create("tinted_cross", TextureSlot.CROSS);
       CROSS_EMISSIVE = create("cross_emissive", TextureSlot.CROSS, TextureSlot.CROSS_EMISSIVE);
+      ICICLE = create("template_icicle", TextureSlot.CROSS);
+      ICICLE_BASE = create("template_icicle_base", TextureSlot.CROSS, TextureSlot.TOP, TextureSlot.SIDE);
       FLOWER_POT_CROSS = create("flower_pot_cross", TextureSlot.PLANT);
       TINTED_FLOWER_POT_CROSS = create("tinted_flower_pot_cross", TextureSlot.PLANT);
       FLOWER_POT_CROSS_EMISSIVE = create("flower_pot_cross_emissive", TextureSlot.PLANT, TextureSlot.CROSS_EMISSIVE);

@@ -78,16 +78,22 @@ public interface ContainerEntity extends Container, MenuProvider {
 
    }
 
-   default void chestVehicleDestroyed(final DamageSource source, final ServerLevel level, final Entity entity) {
-      if ((Boolean)level.getGameRules().get(GameRules.ENTITY_DROPS)) {
-         Containers.dropContents(level, (Entity)entity, this);
-         Entity directEntity = source.getDirectEntity();
-         if (directEntity instanceof Player) {
-            Player player = (Player)directEntity;
-            PiglinAi.angerNearbyPiglins(level, player, true);
-         }
-
+   default void chestVehicleDestroyed(final DamageSource source, final ServerLevel level) {
+      Entity directEntity = source.getDirectEntity();
+      if (directEntity instanceof Player player) {
+         PiglinAi.angerNearbyPiglins(level, player, true);
       }
+
+   }
+
+   default void chestVehicleRemoved(final Entity entity, final Entity.RemovalReason reason) {
+      Level var4 = entity.level();
+      if (var4 instanceof ServerLevel serverLevel) {
+         if (reason.shouldDestroy() && (Boolean)serverLevel.getGameRules().get(GameRules.ENTITY_DROPS)) {
+            Containers.dropContents(serverLevel, (Entity)entity, this);
+         }
+      }
+
    }
 
    default InteractionResult interactWithContainerVehicle(final Player player) {

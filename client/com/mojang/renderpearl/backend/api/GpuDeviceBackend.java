@@ -4,6 +4,7 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.device.DeviceInfo;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -17,7 +18,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 public interface GpuDeviceBackend {
-   GpuSurfaceBackend createSurface(long windowHandle, BooleanSupplier isIconified);
+   GpuSurfaceBackend createSurface(long windowHandle, BooleanSupplier isIconified, boolean dxgi);
 
    CommandEncoderBackend createCommandEncoder();
 
@@ -35,7 +36,7 @@ public interface GpuDeviceBackend {
 
    boolean isDebuggingEnabled();
 
-   BackendRenderPipeline.Pending compilePipeline(BackendRenderPipeline.CreateInfo pipelineCreateInfo);
+   BackendRenderPipeline.Pending compilePipeline(CompiledRenderPipeline.CreateInfo pipelineCreateInfo);
 
    void close();
 

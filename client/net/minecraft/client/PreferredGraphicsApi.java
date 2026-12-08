@@ -10,7 +10,7 @@ import net.minecraft.util.StringRepresentable;
 public enum PreferredGraphicsApi implements StringRepresentable {
    DEFAULT("default", "options.graphicsApi.default"),
    OPENGL("opengl", "options.graphicsApi.opengl"),
-   VULKAN("vulkan", "options.graphicsApi.vulkan");
+   VULKAN("vulkan", "options.graphicsApi.vulkanNonExperimental");
 
    public static final Codec<PreferredGraphicsApi> CODEC = StringRepresentable.<PreferredGraphicsApi>fromEnum(PreferredGraphicsApi::values);
    private final String serializedName;
@@ -32,7 +32,20 @@ public enum PreferredGraphicsApi implements StringRepresentable {
    public GpuBackend[] getBackendsToTry() {
       GlBackend gl = new GlBackend();
       VulkanBackend vulkan = new VulkanBackend();
-      return this == VULKAN ? new GpuBackend[]{vulkan, gl} : new GpuBackend[]{gl, vulkan};
+      GpuBackend[] var10000;
+      switch (this.ordinal()) {
+         case 0:
+         case 2:
+            var10000 = new GpuBackend[]{vulkan, gl};
+            break;
+         case 1:
+            var10000 = new GpuBackend[]{gl, vulkan};
+            break;
+         default:
+            throw new MatchException((String)null, (Throwable)null);
+      }
+
+      return var10000;
    }
 
    // $FF: synthetic method

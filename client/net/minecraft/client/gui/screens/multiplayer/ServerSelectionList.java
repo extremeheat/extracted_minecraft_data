@@ -17,6 +17,7 @@ import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.LoadingDotsWidget;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.client.gui.components.SelectableEntry;
@@ -25,7 +26,6 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.server.LanServer;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -68,9 +68,9 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
    private static final Component PINGING_STATUS;
    private static final Component ONLINE_STATUS;
    private final JoinMultiplayerScreen screen;
-   private final List<OnlineServerEntry> onlineServers = Lists.newArrayList();
+   private final List<OnlineServerEntry> onlineServers = new ArrayList();
    private final Entry lanHeader = new LANHeader();
-   private final List<NetworkServerEntry> networkServers = Lists.newArrayList();
+   private final List<NetworkServerEntry> networkServers = new ArrayList();
 
    public ServerSelectionList(final JoinMultiplayerScreen screen, final Minecraft minecraft, final int width, final int height, final int y, final int itemHeight) {
       super(minecraft, width, height, y, itemHeight);
@@ -100,6 +100,7 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
    }
 
    public void updateOnlineServers(final ServerList servers) {
+      this.onlineServers.forEach(OnlineServerEntry::close);
       this.onlineServers.clear();
 
       for(int i = 0; i < servers.size(); ++i) {
@@ -135,7 +136,22 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
       return 305;
    }
 
+   public void added() {
+      this.onlineServers.forEach(OnlineServerEntry::reopen);
+   }
+
+   public void pingVisibleServers() {
+      for(OnlineServerEntry entry : this.onlineServers) {
+         boolean isVisible = entry.getY() + entry.getHeight() >= this.getY() && entry.getY() <= this.getBottom();
+         if (isVisible) {
+            entry.pingIfNeeded();
+         }
+      }
+
+   }
+
    public void removed() {
+      this.onlineServers.forEach(OnlineServerEntry::close);
    }
 
    static {
@@ -171,9 +187,9 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
          this.loadingDotsWidget = new LoadingDotsWidget(this.minecraft.font, ServerSelectionList.SCANNING_LABEL);
       }
 
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
          this.loadingDotsWidget.setPosition(this.getContentXMiddle() - this.minecraft.font.width((FormattedText)ServerSelectionList.SCANNING_LABEL) / 2, this.getContentY());
-         this.loadingDotsWidget.extractRenderState(graphics, mouseX, mouseY, a);
+         this.loadingDotsWidget.extractRenderState(graphics);
       }
 
       public Component getNarration() {
@@ -203,7 +219,7 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
          this.minecraft = Minecraft.getInstance();
       }
 
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
          graphics.text(this.minecraft.font, (Component)LAN_SERVER_HEADER, this.getContentX() + 32 + 3, this.getContentY() + 1, -1);
          graphics.text(this.minecraft.font, this.serverData.getMotd(), this.getContentX() + 32 + 3, this.getContentY() + 12, -8355712);
          if (this.minecraft.options.hideServerAddress) {
@@ -215,11 +231,15 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
       }
 
       public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-         if (doubleClick) {
-            this.join();
-         }
+         if (event.isLeftMouse()) {
+            if (doubleClick) {
+               this.join();
+            }
 
-         return super.mouseClicked(event, doubleClick);
+            return true;
+         } else {
+            return false;
+         }
       }
 
       public boolean keyPressed(final KeyEvent event) {
@@ -265,7 +285,7 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
       private final JoinMultiplayerScreen screen;
       private final Minecraft minecraft;
       private final ServerData serverData;
-      private final FaviconTexture icon;
+      private FaviconTexture icon;
       private byte @Nullable [] lastIconBytes;
       private @Nullable List<Component> onlinePlayersTooltip;
       private @Nullable Identifier statusIcon;
@@ -279,16 +299,17 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
          this.minecraft = Minecraft.getInstance();
          this.icon = FaviconTexture.forServer(this.minecraft.getTextureManager(), serverData.ip);
          this.refreshStatus();
+         this.refreshIcon();
       }
 
-      public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+      private void pingIfNeeded() {
          if (this.serverData.state() == ServerData.State.INITIAL) {
             this.serverData.setState(ServerData.State.PINGING);
             this.serverData.motd = CommonComponents.EMPTY;
             this.serverData.status = CommonComponents.EMPTY;
             ServerSelectionList.THREAD_POOL.submit(() -> {
                try {
-                  this.screen.getPinger().pingServer(this.serverData, () -> this.minecraft.execute(this::updateServerList), () -> {
+                  this.screen.getPinger().pingServer(this.serverData, () -> this.minecraft.execute(this::onPersistentDataChanged), () -> {
                      this.serverData.setState(this.serverData.protocol == SharedConstants.getCurrentVersion().protocolVersion() ? ServerData.State.SUCCESSFUL : ServerData.State.INCOMPATIBLE);
                      this.minecraft.execute(this::refreshStatus);
                   }, EventLoopGroupHolder.remote(this.minecraft.options.useNativeTransport()));
@@ -304,17 +325,21 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
 
             });
          }
+      }
 
+      public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
          graphics.text(this.minecraft.font, (String)this.serverData.name, this.getContentX() + 32 + 3, this.getContentY() + 1, -1);
-         List<FormattedCharSequence> lines = this.minecraft.font.split(this.serverData.motd, this.getContentWidth() - 32 - 2);
+         if (this.serverData.motd != null) {
+            List<FormattedCharSequence> lines = this.minecraft.font.split(this.serverData.motd, this.getContentWidth() - 32 - 2);
 
-         for(int i = 0; i < Math.min(lines.size(), 2); ++i) {
-            Font var10001 = this.minecraft.font;
-            FormattedCharSequence var10002 = (FormattedCharSequence)lines.get(i);
-            int var10003 = this.getContentX() + 32 + 3;
-            int var10004 = this.getContentY() + 12;
-            Objects.requireNonNull(this.minecraft.font);
-            graphics.text(var10001, var10002, var10003, var10004 + 9 * i, -8355712);
+            for(int i = 0; i < Math.min(lines.size(), 2); ++i) {
+               Font var10001 = this.minecraft.font;
+               FormattedCharSequence var10002 = (FormattedCharSequence)lines.get(i);
+               int var10003 = this.getContentX() + 32 + 3;
+               int var10004 = this.getContentY() + 12;
+               Objects.requireNonNull(this.minecraft.font);
+               graphics.text(var10001, var10002, var10003, var10004 + 9 * i, -8355712);
+            }
          }
 
          this.extractIcon(graphics, this.getContentX(), this.getContentY(), this.icon.textureLocation());
@@ -325,73 +350,66 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
                iconIndex = 8 - iconIndex;
             }
 
-            Identifier var17;
+            Identifier var13;
             switch (iconIndex) {
-               case 1 -> var17 = ServerSelectionList.PINGING_2_SPRITE;
-               case 2 -> var17 = ServerSelectionList.PINGING_3_SPRITE;
-               case 3 -> var17 = ServerSelectionList.PINGING_4_SPRITE;
-               case 4 -> var17 = ServerSelectionList.PINGING_5_SPRITE;
-               default -> var17 = ServerSelectionList.PINGING_1_SPRITE;
+               case 1 -> var13 = ServerSelectionList.PINGING_2_SPRITE;
+               case 2 -> var13 = ServerSelectionList.PINGING_3_SPRITE;
+               case 3 -> var13 = ServerSelectionList.PINGING_4_SPRITE;
+               case 4 -> var13 = ServerSelectionList.PINGING_5_SPRITE;
+               default -> var13 = ServerSelectionList.PINGING_1_SPRITE;
             }
 
-            this.statusIcon = var17;
+            this.statusIcon = var13;
          }
 
          int statusIconX = this.getContentRight() - 10 - 5;
          if (this.statusIcon != null) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)this.statusIcon, statusIconX, this.getContentY(), 10, 8);
-         }
-
-         byte[] currentIconBytes = this.serverData.getIconBytes();
-         if (!Arrays.equals(currentIconBytes, this.lastIconBytes)) {
-            if (this.uploadServerIcon(currentIconBytes)) {
-               this.lastIconBytes = currentIconBytes;
-            } else {
-               this.serverData.setIconBytes((byte[])null);
-               this.updateServerList();
-            }
+            graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)this.statusIcon, statusIconX, this.getContentY(), 10, 8);
          }
 
          Component status = (Component)(this.serverData.state() == ServerData.State.INCOMPATIBLE ? this.serverData.version.copy().withStyle(ChatFormatting.RED) : this.serverData.status);
-         int statusWidth = this.minecraft.font.width((FormattedText)status);
-         int statusX = statusIconX - statusWidth - 5;
-         graphics.text(this.minecraft.font, status, statusX, this.getContentY() + 1, -8355712);
-         if (this.statusIconTooltip != null && mouseX >= statusIconX && mouseX <= statusIconX + 10 && mouseY >= this.getContentY() && mouseY <= this.getContentY() + 8) {
-            graphics.setTooltipForNextFrame(this.statusIconTooltip, mouseX, mouseY);
-         } else if (this.onlinePlayersTooltip != null && mouseX >= statusX && mouseX <= statusX + statusWidth && mouseY >= this.getContentY()) {
-            int var18 = this.getContentY() - 1;
-            Objects.requireNonNull(this.minecraft.font);
-            if (mouseY <= var18 + 9) {
-               graphics.setTooltipForNextFrame(Lists.transform(this.onlinePlayersTooltip, Component::getVisualOrderText), mouseX, mouseY);
+         if (status != null) {
+            int statusWidth = this.minecraft.font.width((FormattedText)status);
+            int statusX = statusIconX - statusWidth - 5;
+            graphics.text(this.minecraft.font, status, statusX, this.getContentY() + 1, -8355712);
+            if (this.statusIconTooltip != null && graphics.mouseX() >= statusIconX && graphics.mouseX() <= statusIconX + 10 && graphics.mouseY() >= this.getContentY() && graphics.mouseY() <= this.getContentY() + 8) {
+               graphics.setTooltipForNextFrame(this.statusIconTooltip, graphics.mouseX(), graphics.mouseY());
+            } else if (this.onlinePlayersTooltip != null && graphics.mouseX() >= statusX && graphics.mouseX() <= statusX + statusWidth && graphics.mouseY() >= this.getContentY()) {
+               int var10000 = graphics.mouseY();
+               int var14 = this.getContentY() - 1;
+               Objects.requireNonNull(this.minecraft.font);
+               if (var10000 <= var14 + 9) {
+                  graphics.setTooltipForNextFrame(Lists.transform(this.onlinePlayersTooltip, Component::getVisualOrderText), graphics.mouseX(), graphics.mouseY());
+               }
             }
          }
 
          if (hovered) {
             graphics.fill(this.getContentX(), this.getContentY(), this.getContentX() + 32, this.getContentY() + 32, -1601138544);
-            int relX = mouseX - this.getContentX();
-            int relY = mouseY - this.getContentY();
+            int relX = graphics.mouseX() - this.getContentX();
+            int relY = graphics.mouseY() - this.getContentY();
             if (this.mouseOverRightHalf(relX, relY, 32)) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ServerSelectionList.JOIN_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ServerSelectionList.JOIN_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                ServerSelectionList.this.handleCursor(graphics);
             } else {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ServerSelectionList.JOIN_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ServerSelectionList.JOIN_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
             }
 
             if (index > 0) {
                if (this.mouseOverTopLeftQuarter(relX, relY, 32)) {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ServerSelectionList.MOVE_UP_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ServerSelectionList.MOVE_UP_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                   ServerSelectionList.this.handleCursor(graphics);
                } else {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ServerSelectionList.MOVE_UP_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ServerSelectionList.MOVE_UP_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                }
             }
 
             if (index < this.screen.getServers().size() - 1) {
                if (this.mouseOverBottomLeftQuarter(relX, relY, 32)) {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ServerSelectionList.MOVE_DOWN_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ServerSelectionList.MOVE_DOWN_HIGHLIGHTED_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                   ServerSelectionList.this.handleCursor(graphics);
                } else {
-                  graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)ServerSelectionList.MOVE_DOWN_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
+                  graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)ServerSelectionList.MOVE_DOWN_SPRITE, this.getContentX(), this.getContentY(), 32, 32);
                }
             }
          }
@@ -438,8 +456,35 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
          this.screen.getServers().save();
       }
 
+      private void onPersistentDataChanged() {
+         this.updateServerList();
+
+         for(OnlineServerEntry entry : ServerSelectionList.this.onlineServers) {
+            if (entry.serverData == this.serverData) {
+               entry.refreshIcon();
+            }
+         }
+
+      }
+
+      private void refreshIcon() {
+         if (!this.icon.isClosed()) {
+            byte[] currentIconBytes = this.serverData.getIconBytes();
+            if (!Arrays.equals(currentIconBytes, this.lastIconBytes)) {
+               if (this.uploadServerIcon(currentIconBytes)) {
+                  this.lastIconBytes = currentIconBytes;
+               } else {
+                  this.lastIconBytes = null;
+                  this.serverData.setIconBytes((byte[])null);
+                  this.updateServerList();
+               }
+
+            }
+         }
+      }
+
       protected void extractIcon(final GuiGraphicsExtractor graphics, final int rowLeft, final int rowTop, final Identifier location) {
-         graphics.blit(RenderPipelines.GUI_TEXTURED, location, rowLeft, rowTop, 0.0F, 0.0F, 32, 32, 32, 32);
+         graphics.blit(GuiPipeline.TEXTURED, location, rowLeft, rowTop, 0.0F, 0.0F, 32, 32, 32, 32);
       }
 
       private boolean uploadServerIcon(final byte @Nullable [] serverIconBytes) {
@@ -463,7 +508,7 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
             return true;
          } else {
             if (event.hasShiftDown()) {
-               ServerSelectionList list = this.screen.serverSelectionList;
+               ServerSelectionList list = (ServerSelectionList)Objects.requireNonNull(this.screen.serverSelectionList);
                int currentIndex = list.children().indexOf(this);
                if (currentIndex == -1) {
                   return true;
@@ -485,30 +530,34 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
 
       private void swap(final int currentIndex, final int newIndex) {
          this.screen.getServers().swap(currentIndex, newIndex);
-         this.screen.serverSelectionList.swap(currentIndex, newIndex);
+         ((ServerSelectionList)Objects.requireNonNull(this.screen.serverSelectionList)).swap(currentIndex, newIndex);
       }
 
       public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-         int relX = (int)event.x() - this.getContentX();
-         int relY = (int)event.y() - this.getContentY();
-         if (this.mouseOverRightHalf(relX, relY, 32)) {
-            this.join();
-            return true;
-         } else {
-            int currentIndex = this.screen.serverSelectionList.children().indexOf(this);
-            if (currentIndex > 0 && this.mouseOverTopLeftQuarter(relX, relY, 32)) {
-               this.swap(currentIndex, currentIndex - 1);
-               return true;
-            } else if (currentIndex < this.screen.getServers().size() - 1 && this.mouseOverBottomLeftQuarter(relX, relY, 32)) {
-               this.swap(currentIndex, currentIndex + 1);
+         if (event.isLeftMouse()) {
+            int relX = (int)event.x() - this.getContentX();
+            int relY = (int)event.y() - this.getContentY();
+            if (this.mouseOverRightHalf(relX, relY, 32)) {
+               this.join();
                return true;
             } else {
-               if (doubleClick) {
-                  this.join();
-               }
+               int currentIndex = ((ServerSelectionList)Objects.requireNonNull(this.screen.serverSelectionList)).children().indexOf(this);
+               if (currentIndex > 0 && this.mouseOverTopLeftQuarter(relX, relY, 32)) {
+                  this.swap(currentIndex, currentIndex - 1);
+                  return true;
+               } else if (currentIndex < this.screen.getServers().size() - 1 && this.mouseOverBottomLeftQuarter(relX, relY, 32)) {
+                  this.swap(currentIndex, currentIndex + 1);
+                  return true;
+               } else {
+                  if (doubleClick) {
+                     this.join();
+                  }
 
-               return super.mouseClicked(event, doubleClick);
+                  return true;
+               }
             }
+         } else {
+            return false;
          }
       }
 
@@ -552,7 +601,19 @@ public class ServerSelectionList extends ObjectSelectionList<Entry> {
       }
 
       public void close() {
-         this.icon.close();
+         if (!this.icon.isClosed()) {
+            this.icon.close();
+         }
+
+      }
+
+      public void reopen() {
+         if (this.icon.isClosed()) {
+            this.icon = FaviconTexture.forServer(this.minecraft.getTextureManager(), this.serverData.ip);
+            this.lastIconBytes = null;
+            this.refreshIcon();
+         }
+
       }
 
       protected boolean matches(final Entry other) {

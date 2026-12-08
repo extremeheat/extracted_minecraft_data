@@ -1,14 +1,14 @@
 package net.minecraft.client.gui.screens.advancements;
 
-import com.google.common.collect.Maps;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementNode;
 import net.minecraft.advancements.DisplayInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.core.ClientAsset;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -26,7 +26,7 @@ public class AdvancementTab {
    private final ItemStack icon;
    private final Component title;
    private final AdvancementWidget root;
-   private final Map<AdvancementHolder, AdvancementWidget> widgets = Maps.newLinkedHashMap();
+   private final Map<AdvancementHolder, AdvancementWidget> widgets = new LinkedHashMap();
    private double scrollX;
    private double scrollY;
    private int minX = 2147483647;
@@ -92,9 +92,9 @@ public class AdvancementTab {
       }
 
       if (hovering) {
-         this.fade = Mth.clamp(this.fade + 0.06F, 0.0F, 0.3F);
+         this.fade = Math.clamp(this.fade + 0.06F, 0.0F, 0.3F);
       } else {
-         this.fade = Mth.clamp(this.fade - 0.12F, 0.0F, 1.0F);
+         this.fade = Math.clamp(this.fade - 0.12F, 0.0F, 1.0F);
          if (this.hovered != null) {
             this.hovered = null;
          }
@@ -102,11 +102,11 @@ public class AdvancementTab {
 
    }
 
-   public void extractTab(final GuiGraphicsExtractor graphics, final int xo, final int yo, final int mouseX, final int mouseY, final boolean selected) {
+   public void extractTab(final GuiGraphicsExtractor graphics, final int xo, final int yo, final boolean selected) {
       int tabX = xo + this.type.getX(this.index);
       int tabY = yo + this.type.getY(this.index);
       this.type.extractRenderState(graphics, tabX, tabY, selected, this.index);
-      if (!selected && mouseX > tabX && mouseY > tabY && mouseX < tabX + this.type.getWidth() && mouseY < tabY + this.type.getHeight()) {
+      if (!selected && graphics.mouseX() > tabX && graphics.mouseY() > tabY && graphics.mouseX() < tabX + this.type.getWidth() && graphics.mouseY() < tabY + this.type.getHeight()) {
          graphics.requestCursor(CursorTypes.POINTING_HAND);
       }
 
@@ -116,13 +116,16 @@ public class AdvancementTab {
       this.type.extractIcon(graphics, xo, yo, this.index, this.icon);
    }
 
-   public void extractContents(final GuiGraphicsExtractor graphics, final int windowLeft, final int windowTop) {
+   public void centerIfNeeded() {
       if (!this.centered) {
          this.scrollX = (double)(117 - (this.maxX + this.minX) / 2);
          this.scrollY = (double)(56 - (this.maxY + this.minY) / 2);
          this.centered = true;
       }
 
+   }
+
+   public void extractContents(final GuiGraphicsExtractor graphics, final int windowLeft, final int windowTop) {
       graphics.enableScissor(windowLeft, windowTop, windowLeft + 234, windowTop + 113);
       graphics.pose().pushMatrix();
       graphics.pose().translate((float)windowLeft, (float)windowTop);
@@ -133,7 +136,7 @@ public class AdvancementTab {
 
       for(int x = -1; x <= 15; ++x) {
          for(int y = -1; y <= 8; ++y) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, this.background, left + 16 * x, top + 16 * y, 0.0F, 0.0F, 16, 16, 16, 16);
+            graphics.blit(GuiPipeline.TEXTURED, this.background, left + 16 * x, top + 16 * y, 0.0F, 0.0F, 16, 16, 16, 16);
          }
       }
 
@@ -184,11 +187,11 @@ public class AdvancementTab {
 
    public void scroll(final double x, final double y) {
       if (this.canScrollHorizontally()) {
-         this.scrollX = Mth.clamp(this.scrollX + x, (double)(-(this.maxX - 234)), 0.0);
+         this.scrollX = Math.clamp(this.scrollX + x, (double)(-(this.maxX - 234)), 0.0);
       }
 
       if (this.canScrollVertically()) {
-         this.scrollY = Mth.clamp(this.scrollY + y, (double)(-(this.maxY - 113)), 0.0);
+         this.scrollY = Math.clamp(this.scrollY + y, (double)(-(this.maxY - 113)), 0.0);
       }
 
    }

@@ -3,7 +3,6 @@ package net.minecraft.client.gui;
 import com.mojang.blaze3d.platform.Window;
 import com.mojang.blaze3d.platform.cursor.CursorType;
 import com.mojang.blaze3d.platform.cursor.CursorTypes;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.util.ArrayDeque;
@@ -17,6 +16,7 @@ import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.CrashReportDetail;
 import net.minecraft.ReportedException;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Renderable;
@@ -31,7 +31,6 @@ import net.minecraft.client.model.Model;
 import net.minecraft.client.model.object.banner.BannerFlagModel;
 import net.minecraft.client.model.object.book.BookModel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
 import net.minecraft.client.renderer.state.MapRenderState;
@@ -46,9 +45,9 @@ import net.minecraft.client.renderer.state.gui.pip.GuiBookModelRenderState;
 import net.minecraft.client.renderer.state.gui.pip.GuiEntityRenderState;
 import net.minecraft.client.renderer.state.gui.pip.GuiProfilerChartRenderState;
 import net.minecraft.client.renderer.state.gui.pip.GuiSkinRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.resources.metadata.gui.GuiMetadataSection;
 import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling;
@@ -85,6 +84,7 @@ import org.jspecify.annotations.Nullable;
 
 public class GuiGraphicsExtractor {
    private static final int EXTRA_SPACE_AFTER_FIRST_TOOLTIP_LINE = 2;
+   private static final int MOUSE_OFF_SCREEN = -1;
    private final Minecraft minecraft;
    private final Matrix3x2fStack pose;
    private final ScissorStack scissorStack;
@@ -94,16 +94,17 @@ public class GuiGraphicsExtractor {
    private CursorType pendingCursor;
    private final int mouseX;
    private final int mouseY;
+   private boolean mouseSuppressed;
    private @Nullable Runnable deferredTooltip;
    private @Nullable Style hoveredTextStyle;
    private @Nullable Style clickableTextStyle;
    private @Nullable Renderable preeditOverlay;
 
-   private GuiGraphicsExtractor(final Minecraft minecraft, final Matrix3x2fStack pose, final GuiRenderState guiRenderState, final int mouseX, final int mouseY) {
+   public GuiGraphicsExtractor(final Minecraft minecraft, final GuiRenderState guiRenderState, final int mouseX, final int mouseY) {
       super();
       this.pendingCursor = CursorType.DEFAULT;
       this.minecraft = minecraft;
-      this.pose = pose;
+      this.pose = new Matrix3x2fStack(16);
       this.mouseX = mouseX;
       this.mouseY = mouseY;
       AtlasManager atlasManager = minecraft.getAtlasManager();
@@ -113,8 +114,32 @@ public class GuiGraphicsExtractor {
       this.scissorStack = new ScissorStack(new ScreenRectangle(0, 0, this.guiWidth(), this.guiHeight()));
    }
 
-   public GuiGraphicsExtractor(final Minecraft minecraft, final GuiRenderState guiRenderState, final int mouseX, final int mouseY) {
-      this(minecraft, new Matrix3x2fStack(16), guiRenderState, mouseX, mouseY);
+   public DeltaTracker deltaTracker() {
+      return this.minecraft.getDeltaTracker();
+   }
+
+   public int mouseX() {
+      return this.mouseSuppressed ? -1 : this.mouseX;
+   }
+
+   public int mouseY() {
+      return this.mouseSuppressed ? -1 : this.mouseY;
+   }
+
+   public void extractWithoutMouse(final Runnable extraction) {
+      boolean wasSuppressed = this.mouseSuppressed;
+      this.mouseSuppressed = true;
+
+      try {
+         extraction.run();
+      } finally {
+         this.mouseSuppressed = wasSuppressed;
+      }
+
+   }
+
+   public float partialTicks() {
+      return this.minecraft.getDeltaTracker().getGameTimeDeltaTicks();
    }
 
    public void requestCursor(final CursorType cursorType) {
@@ -179,10 +204,10 @@ public class GuiGraphicsExtractor {
    }
 
    public void fill(final int x0, final int y0, final int x1, final int y1, final int col) {
-      this.fill(RenderPipelines.GUI, x0, y0, x1, y1, col);
+      this.fill(GuiPipeline.DEFAULT, x0, y0, x1, y1, col);
    }
 
-   public void fill(final RenderPipeline pipeline, int x0, int y0, int x1, int y1, final int col) {
+   public void fill(final GuiPipeline pipeline, int x0, int y0, int x1, int y1, final int col) {
       if (x0 < x1) {
          int tmp = x0;
          x0 = x1;
@@ -199,11 +224,11 @@ public class GuiGraphicsExtractor {
    }
 
    public void fillGradient(final int x0, final int y0, final int x1, final int y1, final int col1, final int col2) {
-      this.innerFill(RenderPipelines.GUI, TextureSetup.noTexture(), x0, y0, x1, y1, col1, col2);
+      this.innerFill(GuiPipeline.DEFAULT, TextureSetup.noTexture(), x0, y0, x1, y1, col1, col2);
    }
 
-   public void fill(final RenderPipeline renderPipeline, final TextureSetup textureSetup, final int x0, final int y0, final int x1, final int y1) {
-      this.innerFill(renderPipeline, textureSetup, x0, y0, x1, y1, -1, (Integer)null);
+   public void fill(final GuiPipeline guiPipeline, final TextureSetup textureSetup, final int x0, final int y0, final int x1, final int y1) {
+      this.innerFill(guiPipeline, textureSetup, x0, y0, x1, y1, -1, (Integer)null);
    }
 
    public void outline(final int x, final int y, final int width, final int height, final int color) {
@@ -213,16 +238,16 @@ public class GuiGraphicsExtractor {
       this.fill(x + width - 1, y + 1, x + width, y + height - 1, color);
    }
 
-   private void innerFill(final RenderPipeline renderPipeline, final TextureSetup textureSetup, final int x0, final int y0, final int x1, final int y1, final int color1, final @Nullable Integer color2) {
-      this.guiRenderState.addGuiElement(new ColoredRectangleRenderState(renderPipeline, textureSetup, new Matrix3x2f(this.pose), x0, y0, x1, y1, color1, color2 != null ? color2 : color1, this.scissorStack.peek()));
+   private void innerFill(final GuiPipeline guiPipeline, final TextureSetup textureSetup, final int x0, final int y0, final int x1, final int y1, final int color1, final @Nullable Integer color2) {
+      this.guiRenderState.addGuiElement(new ColoredRectangleRenderState(guiPipeline, textureSetup, new Matrix3x2f(this.pose), x0, y0, x1, y1, color1, color2 != null ? color2 : color1, this.scissorStack.peek()));
    }
 
    public void textHighlight(final int x0, final int y0, final int x1, final int y1, final boolean invertText) {
       if (invertText) {
-         this.fill(RenderPipelines.GUI_INVERT, x0, y0, x1, y1, -1);
+         this.fill(GuiPipeline.INVERT, x0, y0, x1, y1, -1);
       }
 
-      this.fill(RenderPipelines.GUI_TEXT_HIGHLIGHT, x0, y0, x1, y1, -16776961);
+      this.fill(GuiPipeline.TEXT_HIGHLIGHT, x0, y0, x1, y1, -16776961);
    }
 
    public void text(final Font font, final @Nullable String str, final int x, final int y, final int color) {
@@ -294,39 +319,39 @@ public class GuiGraphicsExtractor {
       this.text(font, str, textX, textY, textColor, true);
    }
 
-   public void blit(final RenderPipeline renderPipeline, final Identifier texture, final int x, final int y, final float u, final float v, final int width, final int height, final int textureWidth, final int textureHeight, final int color) {
-      this.blit(renderPipeline, texture, x, y, u, v, width, height, width, height, textureWidth, textureHeight, color);
+   public void blit(final GuiPipeline guiPipeline, final Identifier texture, final int x, final int y, final float u, final float v, final int width, final int height, final int textureWidth, final int textureHeight, final int color) {
+      this.blit(guiPipeline, texture, x, y, u, v, width, height, width, height, textureWidth, textureHeight, color);
    }
 
-   public void blit(final RenderPipeline renderPipeline, final Identifier texture, final int x, final int y, final float u, final float v, final int width, final int height, final int textureWidth, final int textureHeight) {
-      this.blit(renderPipeline, texture, x, y, u, v, width, height, width, height, textureWidth, textureHeight);
+   public void blit(final GuiPipeline guiPipeline, final Identifier texture, final int x, final int y, final float u, final float v, final int width, final int height, final int textureWidth, final int textureHeight) {
+      this.blit(guiPipeline, texture, x, y, u, v, width, height, width, height, textureWidth, textureHeight);
    }
 
-   public void blit(final RenderPipeline renderPipeline, final Identifier texture, final int x, final int y, final float u, final float v, final int width, final int height, final int srcWidth, final int srcHeight, final int textureWidth, final int textureHeight) {
-      this.blit(renderPipeline, texture, x, y, u, v, width, height, srcWidth, srcHeight, textureWidth, textureHeight, -1);
+   public void blit(final GuiPipeline guiPipeline, final Identifier texture, final int x, final int y, final float u, final float v, final int width, final int height, final int srcWidth, final int srcHeight, final int textureWidth, final int textureHeight) {
+      this.blit(guiPipeline, texture, x, y, u, v, width, height, srcWidth, srcHeight, textureWidth, textureHeight, -1);
    }
 
-   public void blit(final RenderPipeline renderPipeline, final Identifier texture, final int x, final int y, final float u, final float v, final int width, final int height, final int srcWidth, final int srcHeight, final int textureWidth, final int textureHeight, final int color) {
-      this.innerBlit(renderPipeline, texture, x, x + width, y, y + height, (u + 0.0F) / (float)textureWidth, (u + (float)srcWidth) / (float)textureWidth, (v + 0.0F) / (float)textureHeight, (v + (float)srcHeight) / (float)textureHeight, color);
+   public void blit(final GuiPipeline guiPipeline, final Identifier texture, final int x, final int y, final float u, final float v, final int width, final int height, final int srcWidth, final int srcHeight, final int textureWidth, final int textureHeight, final int color) {
+      this.innerBlit(guiPipeline, texture, x, x + width, y, y + height, (u + 0.0F) / (float)textureWidth, (u + (float)srcWidth) / (float)textureWidth, (v + 0.0F) / (float)textureHeight, (v + (float)srcHeight) / (float)textureHeight, color);
    }
 
    public void blit(final Identifier location, final int x0, final int y0, final int x1, final int y1, final float u0, final float u1, final float v0, final float v1) {
-      this.innerBlit(RenderPipelines.GUI_TEXTURED, location, x0, x1, y0, y1, u0, u1, v0, v1, -1);
+      this.innerBlit(GuiPipeline.TEXTURED, location, x0, x1, y0, y1, u0, u1, v0, v1, -1);
    }
 
    public void blit(final GpuTextureView textureView, final GpuSampler sampler, final int x0, final int y0, final int x1, final int y1, final float u0, final float u1, final float v0, final float v1) {
-      this.innerBlit(RenderPipelines.GUI_TEXTURED, textureView, sampler, x0, y0, x1, y1, u0, u1, v0, v1, -1);
+      this.innerBlit(GuiPipeline.TEXTURED, textureView, sampler, x0, y0, x1, y1, u0, u1, v0, v1, -1);
    }
 
-   public void blitSprite(final RenderPipeline renderPipeline, final Identifier location, final int x, final int y, final int width, final int height) {
-      this.blitSprite(renderPipeline, (Identifier)location, x, y, width, height, -1);
+   public void blitSprite(final GuiPipeline guiPipeline, final Identifier location, final int x, final int y, final int width, final int height) {
+      this.blitSprite(guiPipeline, (Identifier)location, x, y, width, height, -1);
    }
 
-   public void blitSprite(final RenderPipeline renderPipeline, final Identifier location, final int x, final int y, final int width, final int height, final float alpha) {
-      this.blitSprite(renderPipeline, location, x, y, width, height, ARGB.white(alpha));
+   public void blitSprite(final GuiPipeline guiPipeline, final Identifier location, final int x, final int y, final int width, final int height, final float alpha) {
+      this.blitSprite(guiPipeline, location, x, y, width, height, ARGB.white(alpha));
    }
 
-   public void blitSprite(final RenderPipeline renderPipeline, final Identifier location, final int x, final int y, final int width, final int height, final int color) {
+   public void blitSprite(final GuiPipeline guiPipeline, final Identifier location, final int x, final int y, final int width, final int height, final int color) {
       TextureAtlasSprite sprite = this.guiSprites.getSprite(location);
       GuiSpriteScaling scaling = getSpriteScaling(sprite);
       Objects.requireNonNull(scaling);
@@ -338,115 +363,115 @@ public class GuiGraphicsExtractor {
       switch (scaling.typeSwitch<invokedynamic>(scaling, var11)) {
          case 0:
             GuiSpriteScaling.Stretch stretch = (GuiSpriteScaling.Stretch)scaling;
-            this.blitSprite(renderPipeline, sprite, x, y, width, height, color);
+            this.blitSprite(guiPipeline, sprite, x, y, width, height, color);
             break;
          case 1:
             GuiSpriteScaling.Tile tile = (GuiSpriteScaling.Tile)scaling;
-            this.blitTiledSprite(renderPipeline, sprite, x, y, width, height, 0, 0, tile.width(), tile.height(), tile.width(), tile.height(), color);
+            this.blitTiledSprite(guiPipeline, sprite, x, y, width, height, 0, 0, tile.width(), tile.height(), tile.width(), tile.height(), color);
             break;
          case 2:
             GuiSpriteScaling.NineSlice nineSlice = (GuiSpriteScaling.NineSlice)scaling;
-            this.blitNineSlicedSprite(renderPipeline, sprite, nineSlice, x, y, width, height, color);
+            this.blitNineSlicedSprite(guiPipeline, sprite, nineSlice, x, y, width, height, color);
       }
 
    }
 
-   public void blitSprite(final RenderPipeline renderPipeline, final Identifier location, final int spriteWidth, final int spriteHeight, final int textureX, final int textureY, final int x, final int y, final int width, final int height) {
-      this.blitSprite(renderPipeline, (Identifier)location, spriteWidth, spriteHeight, textureX, textureY, x, y, width, height, -1);
+   public void blitSprite(final GuiPipeline guiPipeline, final Identifier location, final int spriteWidth, final int spriteHeight, final int textureX, final int textureY, final int x, final int y, final int width, final int height) {
+      this.blitSprite(guiPipeline, (Identifier)location, spriteWidth, spriteHeight, textureX, textureY, x, y, width, height, -1);
    }
 
-   public void blitSprite(final RenderPipeline renderPipeline, final Identifier location, final int spriteWidth, final int spriteHeight, final int textureX, final int textureY, final int x, final int y, final int width, final int height, final int color) {
+   public void blitSprite(final GuiPipeline guiPipeline, final Identifier location, final int spriteWidth, final int spriteHeight, final int textureX, final int textureY, final int x, final int y, final int width, final int height, final int color) {
       TextureAtlasSprite sprite = this.guiSprites.getSprite(location);
       GuiSpriteScaling scaling = getSpriteScaling(sprite);
       if (scaling instanceof GuiSpriteScaling.Stretch) {
-         this.blitSprite(renderPipeline, sprite, spriteWidth, spriteHeight, textureX, textureY, x, y, width, height, color);
+         this.blitSprite(guiPipeline, sprite, spriteWidth, spriteHeight, textureX, textureY, x, y, width, height, color);
       } else {
          this.enableScissor(x, y, x + width, y + height);
-         this.blitSprite(renderPipeline, location, x - textureX, y - textureY, spriteWidth, spriteHeight, color);
+         this.blitSprite(guiPipeline, location, x - textureX, y - textureY, spriteWidth, spriteHeight, color);
          this.disableScissor();
       }
 
    }
 
-   public void blitSprite(final RenderPipeline renderPipeline, final TextureAtlasSprite sprite, final int x, final int y, final int width, final int height) {
-      this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, x, y, width, height, -1);
+   public void blitSprite(final GuiPipeline guiPipeline, final TextureAtlasSprite sprite, final int x, final int y, final int width, final int height) {
+      this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, x, y, width, height, -1);
    }
 
-   public void blitSprite(final RenderPipeline renderPipeline, final TextureAtlasSprite sprite, final int x, final int y, final int width, final int height, final int color) {
+   public void blitSprite(final GuiPipeline guiPipeline, final TextureAtlasSprite sprite, final int x, final int y, final int width, final int height, final int color) {
       if (width != 0 && height != 0) {
-         this.innerBlit(renderPipeline, sprite.atlasLocation(), x, x + width, y, y + height, sprite.getU0(), sprite.getU1(), sprite.getV0(), sprite.getV1(), color);
+         this.innerBlit(guiPipeline, sprite.atlasLocation(), x, x + width, y, y + height, sprite.getU0(), sprite.getU1(), sprite.getV0(), sprite.getV1(), color);
       }
    }
 
-   private void blitSprite(final RenderPipeline renderPipeline, final TextureAtlasSprite sprite, final int spriteWidth, final int spriteHeight, final int textureX, final int textureY, final int x, final int y, final int width, final int height, final int color) {
+   private void blitSprite(final GuiPipeline guiPipeline, final TextureAtlasSprite sprite, final int spriteWidth, final int spriteHeight, final int textureX, final int textureY, final int x, final int y, final int width, final int height, final int color) {
       if (width != 0 && height != 0) {
-         this.innerBlit(renderPipeline, sprite.atlasLocation(), x, x + width, y, y + height, sprite.getU((float)textureX / (float)spriteWidth), sprite.getU((float)(textureX + width) / (float)spriteWidth), sprite.getV((float)textureY / (float)spriteHeight), sprite.getV((float)(textureY + height) / (float)spriteHeight), color);
+         this.innerBlit(guiPipeline, sprite.atlasLocation(), x, x + width, y, y + height, sprite.getU((float)textureX / (float)spriteWidth), sprite.getU((float)(textureX + width) / (float)spriteWidth), sprite.getV((float)textureY / (float)spriteHeight), sprite.getV((float)(textureY + height) / (float)spriteHeight), color);
       }
    }
 
-   private void blitNineSlicedSprite(final RenderPipeline renderPipeline, final TextureAtlasSprite sprite, final GuiSpriteScaling.NineSlice nineSlice, final int x, final int y, final int width, final int height, final int color) {
+   private void blitNineSlicedSprite(final GuiPipeline guiPipeline, final TextureAtlasSprite sprite, final GuiSpriteScaling.NineSlice nineSlice, final int x, final int y, final int width, final int height, final int color) {
       GuiSpriteScaling.NineSlice.Border border = nineSlice.border();
       int borderLeft = Math.min(border.left(), width / 2);
       int borderRight = Math.min(border.right(), width / 2);
       int borderTop = Math.min(border.top(), height / 2);
       int borderBottom = Math.min(border.bottom(), height / 2);
       if (width == nineSlice.width() && height == nineSlice.height()) {
-         this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, 0, x, y, width, height, color);
+         this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, 0, x, y, width, height, color);
       } else if (height == nineSlice.height()) {
-         this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, 0, x, y, borderLeft, height, color);
-         this.blitNineSliceInnerSegment(renderPipeline, nineSlice, sprite, x + borderLeft, y, width - borderRight - borderLeft, height, borderLeft, 0, nineSlice.width() - borderRight - borderLeft, nineSlice.height(), nineSlice.width(), nineSlice.height(), color);
-         this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), nineSlice.width() - borderRight, 0, x + width - borderRight, y, borderRight, height, color);
+         this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, 0, x, y, borderLeft, height, color);
+         this.blitNineSliceInnerSegment(guiPipeline, nineSlice, sprite, x + borderLeft, y, width - borderRight - borderLeft, height, borderLeft, 0, nineSlice.width() - borderRight - borderLeft, nineSlice.height(), nineSlice.width(), nineSlice.height(), color);
+         this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), nineSlice.width() - borderRight, 0, x + width - borderRight, y, borderRight, height, color);
       } else if (width == nineSlice.width()) {
-         this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, 0, x, y, width, borderTop, color);
-         this.blitNineSliceInnerSegment(renderPipeline, nineSlice, sprite, x, y + borderTop, width, height - borderBottom - borderTop, 0, borderTop, nineSlice.width(), nineSlice.height() - borderBottom - borderTop, nineSlice.width(), nineSlice.height(), color);
-         this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, nineSlice.height() - borderBottom, x, y + height - borderBottom, width, borderBottom, color);
+         this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, 0, x, y, width, borderTop, color);
+         this.blitNineSliceInnerSegment(guiPipeline, nineSlice, sprite, x, y + borderTop, width, height - borderBottom - borderTop, 0, borderTop, nineSlice.width(), nineSlice.height() - borderBottom - borderTop, nineSlice.width(), nineSlice.height(), color);
+         this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, nineSlice.height() - borderBottom, x, y + height - borderBottom, width, borderBottom, color);
       } else {
-         this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, 0, x, y, borderLeft, borderTop, color);
-         this.blitNineSliceInnerSegment(renderPipeline, nineSlice, sprite, x + borderLeft, y, width - borderRight - borderLeft, borderTop, borderLeft, 0, nineSlice.width() - borderRight - borderLeft, borderTop, nineSlice.width(), nineSlice.height(), color);
-         this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), nineSlice.width() - borderRight, 0, x + width - borderRight, y, borderRight, borderTop, color);
-         this.blitSprite(renderPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, nineSlice.height() - borderBottom, x, y + height - borderBottom, borderLeft, borderBottom, color);
-         this.blitNineSliceInnerSegment(renderPipeline, nineSlice, sprite, x + borderLeft, y + height - borderBottom, width - borderRight - borderLeft, borderBottom, borderLeft, nineSlice.height() - borderBottom, nineSlice.width() - borderRight - borderLeft, borderBottom, nineSlice.width(), nineSlice.height(), color);
-         this.blitSprite(renderPipeline, sprite, nineSlice.width(), nineSlice.height(), nineSlice.width() - borderRight, nineSlice.height() - borderBottom, x + width - borderRight, y + height - borderBottom, borderRight, borderBottom, color);
-         this.blitNineSliceInnerSegment(renderPipeline, nineSlice, sprite, x, y + borderTop, borderLeft, height - borderBottom - borderTop, 0, borderTop, borderLeft, nineSlice.height() - borderBottom - borderTop, nineSlice.width(), nineSlice.height(), color);
-         this.blitNineSliceInnerSegment(renderPipeline, nineSlice, sprite, x + borderLeft, y + borderTop, width - borderRight - borderLeft, height - borderBottom - borderTop, borderLeft, borderTop, nineSlice.width() - borderRight - borderLeft, nineSlice.height() - borderBottom - borderTop, nineSlice.width(), nineSlice.height(), color);
-         this.blitNineSliceInnerSegment(renderPipeline, nineSlice, sprite, x + width - borderRight, y + borderTop, borderRight, height - borderBottom - borderTop, nineSlice.width() - borderRight, borderTop, borderRight, nineSlice.height() - borderBottom - borderTop, nineSlice.width(), nineSlice.height(), color);
+         this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, 0, x, y, borderLeft, borderTop, color);
+         this.blitNineSliceInnerSegment(guiPipeline, nineSlice, sprite, x + borderLeft, y, width - borderRight - borderLeft, borderTop, borderLeft, 0, nineSlice.width() - borderRight - borderLeft, borderTop, nineSlice.width(), nineSlice.height(), color);
+         this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), nineSlice.width() - borderRight, 0, x + width - borderRight, y, borderRight, borderTop, color);
+         this.blitSprite(guiPipeline, (TextureAtlasSprite)sprite, nineSlice.width(), nineSlice.height(), 0, nineSlice.height() - borderBottom, x, y + height - borderBottom, borderLeft, borderBottom, color);
+         this.blitNineSliceInnerSegment(guiPipeline, nineSlice, sprite, x + borderLeft, y + height - borderBottom, width - borderRight - borderLeft, borderBottom, borderLeft, nineSlice.height() - borderBottom, nineSlice.width() - borderRight - borderLeft, borderBottom, nineSlice.width(), nineSlice.height(), color);
+         this.blitSprite(guiPipeline, sprite, nineSlice.width(), nineSlice.height(), nineSlice.width() - borderRight, nineSlice.height() - borderBottom, x + width - borderRight, y + height - borderBottom, borderRight, borderBottom, color);
+         this.blitNineSliceInnerSegment(guiPipeline, nineSlice, sprite, x, y + borderTop, borderLeft, height - borderBottom - borderTop, 0, borderTop, borderLeft, nineSlice.height() - borderBottom - borderTop, nineSlice.width(), nineSlice.height(), color);
+         this.blitNineSliceInnerSegment(guiPipeline, nineSlice, sprite, x + borderLeft, y + borderTop, width - borderRight - borderLeft, height - borderBottom - borderTop, borderLeft, borderTop, nineSlice.width() - borderRight - borderLeft, nineSlice.height() - borderBottom - borderTop, nineSlice.width(), nineSlice.height(), color);
+         this.blitNineSliceInnerSegment(guiPipeline, nineSlice, sprite, x + width - borderRight, y + borderTop, borderRight, height - borderBottom - borderTop, nineSlice.width() - borderRight, borderTop, borderRight, nineSlice.height() - borderBottom - borderTop, nineSlice.width(), nineSlice.height(), color);
       }
    }
 
-   private void blitNineSliceInnerSegment(final RenderPipeline renderPipeline, final GuiSpriteScaling.NineSlice nineSlice, final TextureAtlasSprite sprite, final int x, final int y, final int width, final int height, final int textureX, final int textureY, final int textureWidth, final int textureHeight, final int spriteWidth, final int spriteHeight, final int color) {
+   private void blitNineSliceInnerSegment(final GuiPipeline guiPipeline, final GuiSpriteScaling.NineSlice nineSlice, final TextureAtlasSprite sprite, final int x, final int y, final int width, final int height, final int textureX, final int textureY, final int textureWidth, final int textureHeight, final int spriteWidth, final int spriteHeight, final int color) {
       if (width > 0 && height > 0) {
          if (nineSlice.stretchInner()) {
-            this.innerBlit(renderPipeline, sprite.atlasLocation(), x, x + width, y, y + height, sprite.getU((float)textureX / (float)spriteWidth), sprite.getU((float)(textureX + textureWidth) / (float)spriteWidth), sprite.getV((float)textureY / (float)spriteHeight), sprite.getV((float)(textureY + textureHeight) / (float)spriteHeight), color);
+            this.innerBlit(guiPipeline, sprite.atlasLocation(), x, x + width, y, y + height, sprite.getU((float)textureX / (float)spriteWidth), sprite.getU((float)(textureX + textureWidth) / (float)spriteWidth), sprite.getV((float)textureY / (float)spriteHeight), sprite.getV((float)(textureY + textureHeight) / (float)spriteHeight), color);
          } else {
-            this.blitTiledSprite(renderPipeline, sprite, x, y, width, height, textureX, textureY, textureWidth, textureHeight, spriteWidth, spriteHeight, color);
+            this.blitTiledSprite(guiPipeline, sprite, x, y, width, height, textureX, textureY, textureWidth, textureHeight, spriteWidth, spriteHeight, color);
          }
 
       }
    }
 
-   private void blitTiledSprite(final RenderPipeline renderPipeline, final TextureAtlasSprite sprite, final int x, final int y, final int width, final int height, final int textureX, final int textureY, final int tileWidth, final int tileHeight, final int spriteWidth, final int spriteHeight, final int color) {
+   private void blitTiledSprite(final GuiPipeline guiPipeline, final TextureAtlasSprite sprite, final int x, final int y, final int width, final int height, final int textureX, final int textureY, final int tileWidth, final int tileHeight, final int spriteWidth, final int spriteHeight, final int color) {
       if (width > 0 && height > 0) {
          if (tileWidth > 0 && tileHeight > 0) {
-            AbstractTexture spriteTexture = this.minecraft.getTextureManager().getTexture(sprite.atlasLocation());
-            GpuTextureView texture = spriteTexture.getTextureView();
-            this.innerTiledBlit(renderPipeline, texture, spriteTexture.getSampler(), tileWidth, tileHeight, x, y, x + width, y + height, sprite.getU((float)textureX / (float)spriteWidth), sprite.getU((float)(textureX + tileWidth) / (float)spriteWidth), sprite.getV((float)textureY / (float)spriteHeight), sprite.getV((float)(textureY + tileHeight) / (float)spriteHeight), color);
+            TextureHandle spriteTexture = this.minecraft.getTextureManager().getTexture(sprite.atlasLocation());
+            GpuTextureView texture = spriteTexture.textureView();
+            this.innerTiledBlit(guiPipeline, texture, spriteTexture.sampler(), tileWidth, tileHeight, x, y, x + width, y + height, sprite.getU((float)textureX / (float)spriteWidth), sprite.getU((float)(textureX + tileWidth) / (float)spriteWidth), sprite.getV((float)textureY / (float)spriteHeight), sprite.getV((float)(textureY + tileHeight) / (float)spriteHeight), color);
          } else {
             throw new IllegalArgumentException("Tile size must be positive, got " + tileWidth + "x" + tileHeight);
          }
       }
    }
 
-   private void innerBlit(final RenderPipeline renderPipeline, final Identifier location, final int x0, final int x1, final int y0, final int y1, final float u0, final float u1, final float v0, final float v1, final int color) {
-      AbstractTexture texture = this.minecraft.getTextureManager().getTexture(location);
-      this.innerBlit(renderPipeline, texture.getTextureView(), texture.getSampler(), x0, y0, x1, y1, u0, u1, v0, v1, color);
+   private void innerBlit(final GuiPipeline guiPipeline, final Identifier location, final int x0, final int x1, final int y0, final int y1, final float u0, final float u1, final float v0, final float v1, final int color) {
+      TextureHandle texture = this.minecraft.getTextureManager().getTexture(location);
+      this.innerBlit(guiPipeline, texture.textureView(), texture.sampler(), x0, y0, x1, y1, u0, u1, v0, v1, color);
    }
 
-   private void innerBlit(final RenderPipeline pipeline, final GpuTextureView textureView, final GpuSampler sampler, final int x0, final int y0, final int x1, final int y1, final float u0, final float u1, final float v0, final float v1, final int color) {
-      this.guiRenderState.addGuiElement(new BlitRenderState(pipeline, TextureSetup.singleTexture(textureView, sampler), new Matrix3x2f(this.pose), x0, y0, x1, y1, u0, u1, v0, v1, color, this.scissorStack.peek()));
+   private void innerBlit(final GuiPipeline guiPipeline, final GpuTextureView textureView, final GpuSampler sampler, final int x0, final int y0, final int x1, final int y1, final float u0, final float u1, final float v0, final float v1, final int color) {
+      this.guiRenderState.addGuiElement(new BlitRenderState(guiPipeline, TextureSetup.singleTexture(textureView, sampler), new Matrix3x2f(this.pose), x0, y0, x1, y1, u0, u1, v0, v1, color, this.scissorStack.peek()));
    }
 
-   private void innerTiledBlit(final RenderPipeline pipeline, final GpuTextureView textureView, final GpuSampler sampler, final int tileWidth, final int tileHeight, final int x0, final int y0, final int x1, final int y1, final float u0, final float u1, final float v0, final float v1, final int color) {
-      this.guiRenderState.addGuiElement(new TiledBlitRenderState(pipeline, TextureSetup.singleTexture(textureView, sampler), new Matrix3x2f(this.pose), tileWidth, tileHeight, x0, y0, x1, y1, u0, u1, v0, v1, color, this.scissorStack.peek()));
+   private void innerTiledBlit(final GuiPipeline guiPipeline, final GpuTextureView textureView, final GpuSampler sampler, final int tileWidth, final int tileHeight, final int x0, final int y0, final int x1, final int y1, final float u0, final float u1, final float v0, final float v1, final int color) {
+      this.guiRenderState.addGuiElement(new TiledBlitRenderState(guiPipeline, TextureSetup.singleTexture(textureView, sampler), new Matrix3x2f(this.pose), tileWidth, tileHeight, x0, y0, x1, y1, u0, u1, v0, v1, color, this.scissorStack.peek()));
    }
 
    private static GuiSpriteScaling getSpriteScaling(final TextureAtlasSprite sprite) {
@@ -495,12 +520,12 @@ public class GuiGraphicsExtractor {
       this.itemDecorations(font, itemStack, x, y, (String)null);
    }
 
-   public void itemDecorations(final Font font, final ItemStack itemStack, final int x, final int y, final @Nullable String countText) {
+   public void itemDecorations(final Font font, final ItemStack itemStack, final int x, final int y, final @Nullable String overrideItemCount) {
       if (!itemStack.isEmpty()) {
          this.pose.pushMatrix();
          this.itemBar(itemStack, x, y);
          this.itemCooldown(itemStack, x, y);
-         this.itemCount(font, itemStack, x, y, countText);
+         this.itemCount(font, itemStack, x, y, overrideItemCount);
          this.pose.popMatrix();
       }
    }
@@ -509,15 +534,15 @@ public class GuiGraphicsExtractor {
       if (itemStack.isBarVisible()) {
          int left = x + 2;
          int top = y + 13;
-         this.fill(RenderPipelines.GUI, left, top, left + 13, top + 2, -16777216);
-         this.fill(RenderPipelines.GUI, left, top, left + itemStack.getBarWidth(), top + 1, ARGB.opaque(itemStack.getBarColor()));
+         this.fill(GuiPipeline.DEFAULT, left, top, left + 13, top + 2, -16777216);
+         this.fill(GuiPipeline.DEFAULT, left, top, left + itemStack.getBarWidth(), top + 1, ARGB.opaque(itemStack.getBarColor()));
       }
 
    }
 
-   private void itemCount(final Font font, final ItemStack itemStack, final int x, final int y, final @Nullable String countText) {
-      if (itemStack.getCount() != 1 || countText != null) {
-         String amount = countText == null ? String.valueOf(itemStack.getCount()) : countText;
+   private void itemCount(final Font font, final ItemStack itemStack, final int x, final int y, final @Nullable String overrideItemCount) {
+      if (itemStack.getCount() != 1 || overrideItemCount != null) {
+         String amount = overrideItemCount == null ? String.valueOf(itemStack.getCount()) : overrideItemCount;
          this.text(font, (String)amount, x + 19 - 2 - font.width(amount), y + 6 + 3, -1, true);
       }
 
@@ -529,7 +554,7 @@ public class GuiGraphicsExtractor {
       if (cooldown > 0.0F) {
          int top = y + Mth.floor(16.0F * (1.0F - cooldown));
          int bottom = top + Mth.ceil(16.0F * cooldown);
-         this.fill(RenderPipelines.GUI, x, top, x + 16, bottom, 2147483647);
+         this.fill(GuiPipeline.DEFAULT, x, top, x + 16, bottom, 2147483647);
       }
 
    }
@@ -537,8 +562,8 @@ public class GuiGraphicsExtractor {
    public void map(final MapRenderState mapRenderState) {
       Minecraft minecraft = Minecraft.getInstance();
       TextureManager textureManager = minecraft.getTextureManager();
-      AbstractTexture texture = textureManager.getTexture(mapRenderState.texture);
-      this.innerBlit(RenderPipelines.GUI_TEXTURED, texture.getTextureView(), texture.getSampler(), 0, 0, 128, 128, 0.0F, 1.0F, 0.0F, 1.0F, -1);
+      TextureHandle texture = textureManager.getTexture(mapRenderState.texture);
+      this.innerBlit(GuiPipeline.TEXTURED, texture.textureView(), texture.sampler(), 0, 0, 128, 128, 0.0F, 1.0F, 0.0F, 1.0F, -1);
 
       for(MapRenderState.MapDecorationRenderState decoration : mapRenderState.decorations) {
          if (decoration.renderOnFrame) {
@@ -549,8 +574,8 @@ public class GuiGraphicsExtractor {
             this.pose.translate(-0.125F, 0.125F);
             TextureAtlasSprite atlasSprite = decoration.atlasSprite;
             if (atlasSprite != null) {
-               AbstractTexture decorationTexture = textureManager.getTexture(atlasSprite.atlasLocation());
-               this.innerBlit(RenderPipelines.GUI_TEXTURED, decorationTexture.getTextureView(), decorationTexture.getSampler(), -1, -1, 1, 1, atlasSprite.getU0(), atlasSprite.getU1(), atlasSprite.getV1(), atlasSprite.getV0(), -1);
+               TextureHandle decorationTexture = textureManager.getTexture(atlasSprite.atlasLocation());
+               this.innerBlit(GuiPipeline.TEXTURED, decorationTexture.textureView(), decorationTexture.sampler(), -1, -1, 1, 1, atlasSprite.getU0(), atlasSprite.getU1(), atlasSprite.getV1(), atlasSprite.getV0(), -1);
             }
 
             this.pose.popMatrix();
@@ -559,7 +584,7 @@ public class GuiGraphicsExtractor {
                float width = (float)font.width((FormattedText)decoration.name);
                float var10000 = 25.0F / width;
                Objects.requireNonNull(font);
-               float scale = Mth.clamp(var10000, 0.0F, 6.0F / 9.0F);
+               float scale = Math.clamp(var10000, 0.0F, 6.0F / 9.0F);
                this.pose.pushMatrix();
                this.pose.translate((float)decoration.x / 2.0F + 64.0F - width * scale / 2.0F, (float)decoration.y / 2.0F + 64.0F + 4.0F);
                this.pose.scale(scale, scale);
@@ -601,7 +626,11 @@ public class GuiGraphicsExtractor {
    }
 
    public void setTooltipForNextFrame(final Font font, final ItemStack itemStack, final int xo, final int yo) {
-      this.setTooltipForNextFrame(font, Screen.getTooltipFromItem(this.minecraft, itemStack), itemStack.getTooltipImage(), xo, yo, (Identifier)itemStack.get(DataComponents.TOOLTIP_STYLE), true);
+      this.setTooltipForNextFrameInternal(font, createTooltipComponents(Screen.getTooltipFromItem(this.minecraft, itemStack), itemStack.getTooltipImage()), xo, yo, DefaultTooltipPositioner.INSTANCE, (Identifier)itemStack.get(DataComponents.TOOLTIP_STYLE), false, 1);
+   }
+
+   public void setTooltipForNextFrame(final Font font, final ItemStack itemStack, final ClientTooltipPositioner positioner, final int xo, final int yo) {
+      this.setTooltipForNextFrameInternal(font, createTooltipComponents(Screen.getTooltipFromItem(this.minecraft, itemStack), itemStack.getTooltipImage()), xo, yo, positioner, (Identifier)itemStack.get(DataComponents.TOOLTIP_STYLE), false, 1);
    }
 
    public void setTooltipForNextFrame(final Font font, final List<Component> texts, final Optional<TooltipComponent> optionalImage, final int xo, final int yo) {
@@ -609,19 +638,23 @@ public class GuiGraphicsExtractor {
    }
 
    public void setTooltipForNextFrame(final Font font, final List<Component> texts, final Optional<TooltipComponent> optionalImage, final int xo, final int yo, final @Nullable Identifier style) {
-      this.setTooltipForNextFrame(font, texts, optionalImage, xo, yo, style, false);
+      this.setTooltipForNextFrameInternal(font, createTooltipComponents(texts, optionalImage), xo, yo, DefaultTooltipPositioner.INSTANCE, style, false, 0);
    }
 
-   public void setTooltipForNextFrame(final Font font, final List<Component> texts, final Optional<TooltipComponent> optionalImage, final int xo, final int yo, final @Nullable Identifier style, final boolean extraSpaceAfterFirstLine) {
+   private static List<ClientTooltipComponent> createTooltipComponents(final List<Component> texts, final Optional<TooltipComponent> optionalImage) {
       List<ClientTooltipComponent> components = (List)texts.stream().map(Component::getVisualOrderText).map(ClientTooltipComponent::create).collect(Util.toMutableList());
       optionalImage.ifPresent((image) -> components.add(components.isEmpty() ? 0 : 1, ClientTooltipComponent.create(image)));
-      this.setTooltipForNextFrameInternal(font, components, xo, yo, DefaultTooltipPositioner.INSTANCE, style, false, extraSpaceAfterFirstLine);
+      return components;
    }
 
    public void setTooltipForNextFrame(final Font font, final List<FormattedCharSequence> tooltip, final Optional<TooltipComponent> component, final ClientTooltipPositioner positioner, final int xo, final int yo, final boolean replaceExisting, final @Nullable Identifier style) {
+      this.setTooltipForNextFrame(font, tooltip, component, positioner, xo, yo, replaceExisting, style, 0);
+   }
+
+   public void setTooltipForNextFrame(final Font font, final List<FormattedCharSequence> tooltip, final Optional<TooltipComponent> component, final ClientTooltipPositioner positioner, final int xo, final int yo, final boolean replaceExisting, final @Nullable Identifier style, final int linesBeforeExtraSpace) {
       List<ClientTooltipComponent> components = (List)tooltip.stream().map(ClientTooltipComponent::create).collect(Collectors.toList());
-      component.ifPresent((tooltipComponent) -> components.add(components.isEmpty() ? 0 : 1, ClientTooltipComponent.create(tooltipComponent)));
-      this.setTooltipForNextFrameInternal(font, components, xo, yo, positioner, style, replaceExisting);
+      component.ifPresent((tooltipComponent) -> components.add(components.isEmpty() ? 0 : Math.clamp((long)linesBeforeExtraSpace, 1, components.size()), ClientTooltipComponent.create(tooltipComponent)));
+      this.setTooltipForNextFrameInternal(font, components, xo, yo, positioner, style, replaceExisting, linesBeforeExtraSpace);
    }
 
    public void setTooltipForNextFrame(final Font font, final Component text, final int xo, final int yo) {
@@ -653,21 +686,23 @@ public class GuiGraphicsExtractor {
    }
 
    private void setTooltipForNextFrameInternal(final Font font, final List<ClientTooltipComponent> lines, final int xo, final int yo, final ClientTooltipPositioner positioner, final @Nullable Identifier style, final boolean replaceExisting) {
-      this.setTooltipForNextFrameInternal(font, lines, xo, yo, positioner, style, replaceExisting, false);
+      this.setTooltipForNextFrameInternal(font, lines, xo, yo, positioner, style, replaceExisting, 0);
    }
 
-   private void setTooltipForNextFrameInternal(final Font font, final List<ClientTooltipComponent> lines, final int xo, final int yo, final ClientTooltipPositioner positioner, final @Nullable Identifier style, final boolean replaceExisting, final boolean extraSpaceAfterFirstLine) {
+   private void setTooltipForNextFrameInternal(final Font font, final List<ClientTooltipComponent> lines, final int xo, final int yo, final ClientTooltipPositioner positioner, final @Nullable Identifier style, final boolean replaceExisting, final int linesBeforeExtraSpace) {
       if (!lines.isEmpty()) {
          if (this.deferredTooltip == null || replaceExisting) {
-            this.deferredTooltip = () -> this.tooltip(font, lines, xo, yo, positioner, style, extraSpaceAfterFirstLine);
+            this.deferredTooltip = () -> this.tooltip(font, lines, xo, yo, positioner, style, linesBeforeExtraSpace);
          }
 
       }
    }
 
-   public void tooltip(final Font font, final List<ClientTooltipComponent> lines, final int xo, final int yo, final ClientTooltipPositioner positioner, final @Nullable Identifier style, boolean extraSpaceAfterFirstLine) {
+   public void tooltip(final Font font, final List<ClientTooltipComponent> lines, final int xo, final int yo, final ClientTooltipPositioner positioner, final @Nullable Identifier style, final int linesBeforeExtraSpace) {
+      boolean hasExtraSpace = linesBeforeExtraSpace > 0 && linesBeforeExtraSpace < lines.size();
+      int lastLineBeforeExtraSpace = linesBeforeExtraSpace - 1;
       int textWidth = 0;
-      int tempHeight = extraSpaceAfterFirstLine && lines.size() != 1 ? 0 : -2;
+      int tempHeight = hasExtraSpace ? 0 : -2;
 
       for(ClientTooltipComponent line : lines) {
          int lineWidth = line.getWidth(font);
@@ -690,7 +725,7 @@ public class GuiGraphicsExtractor {
       for(int i = 0; i < lines.size(); ++i) {
          ClientTooltipComponent line = (ClientTooltipComponent)lines.get(i);
          line.extractText(this, font, x, localY);
-         localY += line.getHeight(font) + (extraSpaceAfterFirstLine && i == 0 ? 2 : 0);
+         localY += line.getHeight(font) + (hasExtraSpace && i == lastLineBeforeExtraSpace ? 2 : 0);
       }
 
       localY = y;
@@ -698,7 +733,7 @@ public class GuiGraphicsExtractor {
       for(int i = 0; i < lines.size(); ++i) {
          ClientTooltipComponent line = (ClientTooltipComponent)lines.get(i);
          line.extractImage(font, x, localY, w, h, this);
-         localY += line.getHeight(font) + (extraSpaceAfterFirstLine && i == 0 ? 2 : 0);
+         localY += line.getHeight(font) + (hasExtraSpace && i == lastLineBeforeExtraSpace ? 2 : 0);
       }
 
       this.pose.popMatrix();
@@ -708,9 +743,9 @@ public class GuiGraphicsExtractor {
       this.preeditOverlay = preeditOverlay;
    }
 
-   public void extractDeferredElements(final int mouseX, final int mouseY, final float a) {
+   public void extractDeferredElements() {
       if (this.hoveredTextStyle != null) {
-         this.componentHoverEffect(this.minecraft.font, this.hoveredTextStyle, mouseX, mouseY);
+         this.componentHoverEffect(this.minecraft.font, this.hoveredTextStyle, this.mouseX(), this.mouseY());
       }
 
       if (this.clickableTextStyle != null && this.clickableTextStyle.getClickEvent() != null) {
@@ -719,7 +754,7 @@ public class GuiGraphicsExtractor {
 
       if (this.preeditOverlay != null) {
          this.nextStratum();
-         this.preeditOverlay.extractRenderState(this, mouseX, mouseY, a);
+         this.preeditOverlay.extractRenderState(this);
       }
 
       if (this.deferredTooltip != null) {
@@ -910,7 +945,7 @@ public class GuiGraphicsExtractor {
          }
 
          if (needsFullStyleScan) {
-            ActiveTextCollector.findElementUnderCursor(renderState, (float)GuiGraphicsExtractor.this.mouseX, (float)GuiGraphicsExtractor.this.mouseY, this);
+            ActiveTextCollector.findElementUnderCursor(renderState, (float)GuiGraphicsExtractor.this.mouseX(), (float)GuiGraphicsExtractor.this.mouseY(), this);
          }
 
       }

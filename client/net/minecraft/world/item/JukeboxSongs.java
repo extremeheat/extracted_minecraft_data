@@ -33,12 +33,13 @@ public interface JukeboxSongs {
    ResourceKey<JukeboxSong> TEARS = create("tears");
    ResourceKey<JukeboxSong> LAVA_CHICKEN = create("lava_chicken");
    ResourceKey<JukeboxSong> BOUNCE = create("bounce");
+   ResourceKey<JukeboxSong> FLURRY = create("flurry");
 
    private static ResourceKey<JukeboxSong> create(final String id) {
       return ResourceKey.create(Registries.JUKEBOX_SONG, Identifier.withDefaultNamespace(id));
    }
 
-   private static void register(final BootstrapContext<JukeboxSong> context, final ResourceKey<JukeboxSong> registryKey, final Holder.Reference<SoundEvent> soundEvent, final int lengthInSeconds, final int comparatorOutput) {
+   private static void register(final BootstrapContext<JukeboxSong> context, final ResourceKey<JukeboxSong> registryKey, final Holder<SoundEvent> soundEvent, final int lengthInSeconds, final int comparatorOutput) {
       context.register(registryKey, new JukeboxSong(soundEvent, Component.translatable(Util.makeDescriptionId("jukebox_song", registryKey.identifier())), (float)lengthInSeconds, comparatorOutput));
    }
 
@@ -65,5 +66,6 @@ public interface JukeboxSongs {
       register(context, TEARS, SoundEvents.MUSIC_DISC_TEARS, 175, 10);
       register(context, LAVA_CHICKEN, SoundEvents.MUSIC_DISC_LAVA_CHICKEN, 134, 9);
       register(context, BOUNCE, SoundEvents.MUSIC_DISC_BOUNCE, 234, 8);
+      register(context, FLURRY, SoundEvents.MUSIC_DISC_FLURRY, 154, 7);
    }
 }

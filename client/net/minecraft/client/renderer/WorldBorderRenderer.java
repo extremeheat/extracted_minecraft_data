@@ -1,5 +1,6 @@
 package net.minecraft.client.renderer;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
@@ -8,18 +9,17 @@ import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.renderer.state.level.WorldBorderRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
-import net.minecraft.client.renderer.texture.MipmappedTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProviderMipped2d;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
@@ -42,7 +42,7 @@ public class WorldBorderRenderer implements AutoCloseable {
    private double lastBorderMaxX;
    private double lastBorderMinZ;
    private double lastBorderMaxZ;
-   private @Nullable AbstractTexture texture;
+   private @Nullable TextureHandle texture;
    private final GpuBuffer worldBorderBuffer;
    private final RenderSystem.AutoStorageIndexBuffer indices;
    private final TextureManager textureManager;
@@ -53,7 +53,7 @@ public class WorldBorderRenderer implements AutoCloseable {
       this.indices = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS);
       Minecraft minecraft = Minecraft.getInstance();
       this.textureManager = minecraft.getTextureManager();
-      this.textureManager.register(FORCEFIELD_LOCATION, new MipmappedTexture(FORCEFIELD_LOCATION, 4));
+      this.textureManager.registerProvider(FORCEFIELD_LOCATION, new TextureProviderMipped2d(4));
    }
 
    public void close() {
@@ -115,7 +115,7 @@ public class WorldBorderRenderer implements AutoCloseable {
       if ((!(cameraPos.x < state.maxX - renderDistance) || !(cameraPos.x > state.minX + renderDistance) || !(cameraPos.z < state.maxZ - renderDistance) || !(cameraPos.z > state.minZ + renderDistance)) && !(cameraPos.x < state.minX - renderDistance) && !(cameraPos.x > state.maxX + renderDistance) && !(cameraPos.z < state.minZ - renderDistance) && !(cameraPos.z > state.maxZ + renderDistance)) {
          state.alpha = 1.0 - border.getDistanceToBorder(cameraPos.x, cameraPos.z) / renderDistance;
          state.alpha = Math.pow(state.alpha, 4.0);
-         state.alpha = Mth.clamp(state.alpha, 0.0, 1.0);
+         state.alpha = Math.clamp(state.alpha, 0.0, 1.0);
          state.tint = border.getStatus().getColor();
       } else {
          state.alpha = 0.0;
@@ -138,25 +138,13 @@ public class WorldBorderRenderer implements AutoCloseable {
       }
    }
 
-   public void render(final WorldBorderRenderState state, final RenderPass renderPass, final Vec3 cameraPos, final double renderDistance) {
+   public void render(final WorldBorderRenderState state, final RenderPass renderPass, final Vec3 cameraPos, final double renderDistance, final @Nullable OitStage oitStage) {
       if (!(state.alpha <= 0.0) && this.texture != null) {
          List<WorldBorderRenderState.DistancePerDirection> distancesPerDirection = state.closestBorder(cameraPos.x, cameraPos.z);
-         RenderPipeline renderPipeline = RenderPipelines.WORLD_BORDER;
+         RenderPipeline renderPipeline = RenderPipelines.worldBorder(oitStage);
          GpuBuffer indexBuffer = this.indices.getBuffer();
          GpuBufferSlice dynamicTransforms = this.prepareDynamicTransforms(state, cameraPos);
-         renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline));
-         this.prepareRenderPass(renderPass, dynamicTransforms, indexBuffer, this.texture);
-         this.draw(distancesPerDirection, renderDistance, cameraPos.x, cameraPos.z, indexBuffer, renderPass);
-      }
-   }
-
-   public void renderOit(final WorldBorderRenderState state, final Vec3 cameraPos, final double renderDistance, final OitStage stage, final RenderPass renderPass) {
-      if (!(state.alpha <= 0.0) && this.texture != null) {
-         List<WorldBorderRenderState.DistancePerDirection> distancesPerDirection = state.closestBorder(cameraPos.x, cameraPos.z);
-         GpuBuffer indexBuffer = this.indices.getBuffer();
-         GpuBufferSlice dynamicTransforms = this.prepareDynamicTransforms(state, cameraPos);
-         RenderPipeline renderPipeline = RenderPipelines.OIT_WORLD_BORDER.getPipeline(stage);
-         renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline));
+         renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline, renderPass.activeSubpass()));
          this.prepareRenderPass(renderPass, dynamicTransforms, indexBuffer, this.texture);
          this.draw(distancesPerDirection, renderDistance, cameraPos.x, cameraPos.z, indexBuffer, renderPass);
       }
@@ -171,11 +159,11 @@ public class WorldBorderRenderer implements AutoCloseable {
       return dynamicTransforms;
    }
 
-   private void prepareRenderPass(final RenderPass renderPass, final GpuBufferSlice dynamicTransforms, final GpuBuffer indexBuffer, final AbstractTexture abstractTexture) {
+   private void prepareRenderPass(final RenderPass renderPass, final GpuBufferSlice dynamicTransforms, final GpuBuffer indexBuffer, final TextureHandle textureHandle) {
       RenderSystem.bindDefaultUniforms(renderPass);
       renderPass.setUniform("DynamicTransforms", dynamicTransforms);
       renderPass.setIndexBuffer(indexBuffer, this.indices.type());
-      renderPass.setUniform("Sampler0", abstractTexture.getTextureView(), abstractTexture.getSampler());
+      renderPass.setUniform("Sampler0", textureHandle.textureView(), textureHandle.sampler());
       renderPass.setVertexBuffer(0, this.worldBorderBuffer.slice());
    }
 
@@ -186,11 +174,13 @@ public class WorldBorderRenderer implements AutoCloseable {
       for(WorldBorderRenderState.DistancePerDirection distancePerDirection : distancesPerDirection) {
          if (distancePerDirection.distance() < renderDistance) {
             int sideIndex = distancePerDirection.direction().get2DDataValue();
-            draws.add(new RenderPass.Draw(0, this.worldBorderBuffer, indexBuffer, this.indices.type(), 6 * sideIndex, 6, 0));
+            draws.add(new RenderPass.Draw(6 * sideIndex, 6, 0));
          }
       }
 
-      renderPass.drawMultipleIndexed(draws, (GpuBuffer)null, (IndexType)null, Collections.emptyList(), this);
+      renderPass.setVertexBuffer(0, this.worldBorderBuffer.slice());
+      renderPass.setIndexBuffer(indexBuffer, this.indices.type());
+      renderPass.drawMultipleIndexed(draws, Collections.emptyList(), this);
       renderPass.popDebugGroup();
    }
 

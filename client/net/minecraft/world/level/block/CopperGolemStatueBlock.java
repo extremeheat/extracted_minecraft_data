@@ -60,8 +60,8 @@ public class CopperGolemStatueBlock extends BaseEntityBlock implements SimpleWat
    }
 
    public BlockState getStateForPlacement(final BlockPlaceContext context) {
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
-      return (BlockState)((BlockState)this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite())).setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+      FluidState replacedFluidState = context.getClickedFluidState();
+      return (BlockState)((BlockState)this.defaultBlockState().setValue(FACING, context.getHorizontalDirection().getOpposite())).setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
    }
 
    protected BlockState rotate(final BlockState state, final Rotation rotation) {
@@ -90,7 +90,7 @@ public class CopperGolemStatueBlock extends BaseEntityBlock implements SimpleWat
    }
 
    protected void updatePose(final Level level, final BlockState state, final BlockPos pos, final Player player) {
-      level.playSound((Entity)null, pos, SoundEvents.COPPER_GOLEM_BECOME_STATUE, SoundSource.BLOCKS);
+      level.playSound((Entity)null, (BlockPos)pos, SoundEvents.COPPER_GOLEM_BECOME_STATUE, SoundSource.BLOCKS);
       level.setBlockAndUpdate(pos, (BlockState)state.setValue(POSE, ((Pose)state.getValue(POSE)).getNextPose()));
       level.gameEvent(player, GameEvent.BLOCK_CHANGE, pos);
    }
@@ -129,7 +129,7 @@ public class CopperGolemStatueBlock extends BaseEntityBlock implements SimpleWat
    }
 
    protected FluidState getFluidState(final BlockState state) {
-      return (Boolean)state.getValue(WATERLOGGED) ? Fluids.WATER.getSource(false) : super.getFluidState(state);
+      return (Boolean)state.getValue(WATERLOGGED) ? Fluids.WATER.getSource() : super.getFluidState(state);
    }
 
    protected BlockState updateShape(final BlockState state, final LevelReader level, final ScheduledTickAccess ticks, final BlockPos pos, final Direction directionToNeighbour, final BlockPos neighbourPos, final BlockState neighbourState, final RandomSource random) {

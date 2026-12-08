@@ -9,7 +9,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.Util;
 import net.minecraft.world.InteractionHand;
@@ -144,7 +143,7 @@ public class ComposterBlock extends Block implements WorldlyContainerHolder {
       }
 
       BlockState emptyState = empty(sourceEntity, state, level, pos);
-      level.playSound((Entity)null, (BlockPos)pos, SoundEvents.COMPOSTER_EMPTY, SoundSource.BLOCKS, 1.0F, 1.0F);
+      level.playSound((Entity)null, (BlockPos)pos, SoundEvents.COMPOSTER_EMPTY, SoundSource.BLOCKS);
       return emptyState;
    }
 
@@ -160,7 +159,7 @@ public class ComposterBlock extends Block implements WorldlyContainerHolder {
       LootContext lootContext = (new LootContext.Builder((new LootParams.Builder(level)).withParameter(LootContextParams.BLOCK_STATE, state).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos)).withOptionalParameter(LootContextParams.INTERACTING_ENTITY, sourceEntity).create(LootContextParamSets.BLOCK_INTERACT))).create(Optional.empty());
       int layersToAdd = compostable.layers().get(lootContext, 0);
       if (layersToAdd > 0) {
-         int newLevel = Mth.clamp(fillLevel + layersToAdd, 0, 7);
+         int newLevel = Math.clamp((long)(fillLevel + layersToAdd), 0, 7);
          BlockState newState = (BlockState)state.setValue(LEVEL, newLevel);
          level.setBlockAndUpdate(pos, newState);
          level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(sourceEntity, newState));
@@ -177,7 +176,7 @@ public class ComposterBlock extends Block implements WorldlyContainerHolder {
    protected void tick(final BlockState state, final ServerLevel level, final BlockPos pos, final RandomSource random) {
       if ((Integer)state.getValue(LEVEL) == 7) {
          level.setBlockAndUpdate(pos, (BlockState)state.cycle(LEVEL));
-         level.playSound((Entity)null, pos, SoundEvents.COMPOSTER_READY, SoundSource.BLOCKS, 1.0F, 1.0F);
+         level.playSound((Entity)null, pos, SoundEvents.COMPOSTER_READY, SoundSource.BLOCKS);
       }
 
    }

@@ -1,7 +1,7 @@
 package net.minecraft.world.entity.vehicle.boat;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.UnmodifiableIterator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -234,7 +234,7 @@ public abstract class AbstractBoat extends VehicleEntity implements Leashable {
       }
 
       this.applyEffectsFromBlocks();
-      this.applyEffectsFromBlocks();
+      this.applyEffectsFromBlocks(List.of(new Entity.Movement(this.oldPosition(), this.position())), false);
       this.tickBubbleColumn();
 
       for(int i = 0; i <= 1; ++i) {
@@ -282,7 +282,7 @@ public abstract class AbstractBoat extends VehicleEntity implements Leashable {
             this.bubbleMultiplier -= 0.1F;
          }
 
-         this.bubbleMultiplier = Mth.clamp(this.bubbleMultiplier, 0.0F, 1.0F);
+         this.bubbleMultiplier = Math.clamp(this.bubbleMultiplier, 0.0F, 1.0F);
          this.bubbleAngleO = this.bubbleAngle;
          this.bubbleAngle = 10.0F * (float)Math.sin(0.5 * (double)this.tickCount) * this.bubbleMultiplier;
       } else {
@@ -325,10 +325,10 @@ public abstract class AbstractBoat extends VehicleEntity implements Leashable {
 
    protected void handleBubbleColumnEffect(final boolean dragDown) {
       if (this.canSimulateMovement()) {
-         Vec3 movement = this.getDeltaMovement();
          if (dragDown) {
-            this.setDeltaMovement(movement.add(0.0, -0.7, 0.0));
+            this.addDeltaMovement(0.0, -0.7, 0.0);
          } else {
+            Vec3 movement = this.getDeltaMovement();
             this.setDeltaMovement(movement.x, 0.6, movement.z);
          }
 
@@ -607,7 +607,7 @@ public abstract class AbstractBoat extends VehicleEntity implements Leashable {
             acceleration -= 0.005F;
          }
 
-         this.setDeltaMovement(this.getDeltaMovement().add((double)(Mth.sin((double)(-this.getYRot() * 0.017453292F)) * acceleration), 0.0, (double)(Mth.cos((double)(this.getYRot() * 0.017453292F)) * acceleration)));
+         this.addDeltaMovement((double)(Mth.sin((double)(-this.getYRot() * 0.017453292F)) * acceleration), 0.0, (double)(Mth.cos((double)(this.getYRot() * 0.017453292F)) * acceleration));
          this.setPaddleState(this.inputRight && !this.inputLeft || this.inputUp, this.inputLeft && !this.inputRight || this.inputUp);
       }
    }
@@ -639,7 +639,7 @@ public abstract class AbstractBoat extends VehicleEntity implements Leashable {
       BlockPos targetBlockPos = BlockPos.containing(targetX, this.getBoundingBox().maxY, targetZ);
       BlockPos belowBlockPos = targetBlockPos.below();
       if (!this.level().isWaterAt(belowBlockPos)) {
-         List<Vec3> targets = Lists.newArrayList();
+         List<Vec3> targets = new ArrayList();
          double targetFloor = this.level().getBlockFloorHeight(targetBlockPos);
          if (DismountHelper.isBlockFloorValid(targetFloor)) {
             targets.add(new Vec3(targetX, (double)targetBlockPos.getY() + targetFloor, targetZ));
@@ -677,7 +677,7 @@ public abstract class AbstractBoat extends VehicleEntity implements Leashable {
       } else {
          float delta = Mth.wrapDegrees(passenger.getYRot() - passengerBodyYRot);
          float maxHeadRotation = 105.0F;
-         float targetDelta = Mth.clamp(delta, -105.0F, 105.0F);
+         float targetDelta = Math.clamp(delta, -105.0F, 105.0F);
          passenger.setYRot(passenger.getYRot() + targetDelta - delta);
          return targetDelta - delta;
       }
@@ -717,13 +717,11 @@ public abstract class AbstractBoat extends VehicleEntity implements Leashable {
       super.remove(reason);
    }
 
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
       this.lastYd = this.getDeltaMovement().y;
       if (!this.isPassenger()) {
          if (onGround) {
             this.resetFallDistance();
-         } else if (!this.level().getFluidState(this.blockPosition().below()).is(FluidTags.WATER) && ya < 0.0) {
-            this.fallDistance -= (double)((float)ya);
          }
 
       }

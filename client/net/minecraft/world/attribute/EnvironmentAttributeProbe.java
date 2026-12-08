@@ -5,8 +5,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
@@ -32,11 +30,7 @@ public class EnvironmentAttributeProbe {
       this.level = level;
       this.position = position;
       this.valueProbes.values().removeIf(ValueProbe::tick);
-      this.biomeInterpolator.clear();
-      Vec3 var10000 = position.scale(0.25);
-      BiomeManager var10001 = level.getBiomeManager();
-      Objects.requireNonNull(var10001);
-      GaussianSampler.sample(var10000, var10001::getNoiseBiomeAtQuart, (weight, biome) -> this.biomeInterpolator.accumulate(weight, ((Biome)biome.value()).getAttributes()));
+      this.biomeInterpolator.sampleBiomes(level, position);
    }
 
    public <Value> Value getValue(final EnvironmentAttribute<Value> attribute, final float partialTicks) {

@@ -20,7 +20,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
-import net.minecraft.util.Mth;
 import net.minecraft.util.StringUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +27,6 @@ import org.jspecify.annotations.Nullable;
 public class ChatScreen extends Screen {
    public static final double MOUSE_SCROLL_SPEED = 7.0;
    private static final Component USAGE_TEXT = Component.translatable("chat_screen.usage");
-   private static final Component RESTRICTED_NARRATION_TEXT = Component.translatable("chat_screen.restricted.narration");
    public static final int USAGE_BACKGROUND_COLOR = -805306368;
    private final boolean closeOnSubmit;
    private String historyBuffer;
@@ -77,7 +75,14 @@ public class ChatScreen extends Screen {
       this.commandSuggestions.setAllowHiding(false);
       this.commandSuggestions.setAllowSuggestions(false);
       ChatAbilities chatAbilities = this.minecraft.player.chatAbilities();
-      this.displayMode = chatAbilities.hasAnyRestrictions() ? ChatComponent.DisplayMode.FOREGROUND_RESTRICTED : ChatComponent.DisplayMode.FOREGROUND;
+      if (chatAbilities.hasAnyRestrictions()) {
+         this.displayMode = ChatComponent.DisplayMode.FOREGROUND_RESTRICTED;
+      } else if (this.minecraft.allowChatOnlyWithFriend()) {
+         this.displayMode = ChatComponent.DisplayMode.FOREGROUND_RESTRICTED_FRIENDS_ONLY;
+      } else {
+         this.displayMode = ChatComponent.DisplayMode.FOREGROUND;
+      }
+
       this.commandSuggestions.setRestrictions(chatAbilities.canSendMessages(), chatAbilities.canSendCommands());
       this.commandSuggestions.updateCommandInfo();
    }
@@ -169,7 +174,7 @@ public class ChatScreen extends Screen {
    }
 
    public boolean mouseScrolled(final double x, final double y, final double scrollX, double scrollY) {
-      scrollY = Mth.clamp(scrollY, -1.0, 1.0);
+      scrollY = Math.clamp(scrollY, -1.0, 1.0);
       if (this.commandSuggestions.mouseScrolled(scrollY)) {
          return true;
       } else {
@@ -186,7 +191,7 @@ public class ChatScreen extends Screen {
       if (this.commandSuggestions.mouseClicked(event)) {
          return true;
       } else {
-         if (event.button() == 1) {
+         if (event.isLeftMouse()) {
             int screenHeight = this.minecraft.getWindow().getGuiScaledHeight();
             ActiveTextCollector.ClickableStyleFinder finder = (new ActiveTextCollector.ClickableStyleFinder(this.getFont(), (int)event.x(), (int)event.y())).includeInsertions(this.insertionClickMode());
             this.minecraft.gui.hud.getChat().captureClickableText(finder, screenHeight, this.minecraft.gui.hud.getGuiTicks(), this.displayMode);
@@ -265,7 +270,7 @@ public class ChatScreen extends Screen {
    public void moveInHistory(final int dir) {
       int newPos = this.historyPos + dir;
       int max = this.minecraft.gui.hud.getChat().getRecentChat().size();
-      newPos = Mth.clamp(newPos, 0, max);
+      newPos = Math.clamp((long)newPos, 0, max);
       if (newPos != this.historyPos) {
          if (newPos == max) {
             this.historyPos = max;
@@ -286,14 +291,14 @@ public class ChatScreen extends Screen {
       return this.isDraft ? FormattedCharSequence.forward(text, Style.EMPTY.withColor(ChatFormatting.GRAY).withItalic(true)) : null;
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       graphics.fill(2, this.height - 14, this.width - 2, this.height - 2, this.minecraft.options.getBackgroundColor(-2147483648));
-      this.minecraft.gui.hud.getChat().extractRenderState(graphics, this.font, this.minecraft.gui.hud.getGuiTicks(), mouseX, mouseY, this.displayMode, this.insertionClickMode());
-      super.extractRenderState(graphics, mouseX, mouseY, a);
-      this.commandSuggestions.extractRenderState(graphics, mouseX, mouseY);
+      this.minecraft.gui.hud.getChat().extractRenderState(graphics, this.font, this.minecraft.gui.hud.getGuiTicks(), this.displayMode, this.insertionClickMode());
+      super.extractRenderState(graphics);
+      this.commandSuggestions.extractRenderState(graphics);
    }
 
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
    }
 
    public boolean isPauseScreen() {
@@ -306,8 +311,8 @@ public class ChatScreen extends Screen {
 
    protected void updateNarrationState(final NarrationElementOutput output) {
       output.add(NarratedElementType.TITLE, this.getTitle());
-      if (this.displayMode.showRestrictedPrompt) {
-         output.add(NarratedElementType.USAGE, (Component)CommonComponents.joinForNarration(USAGE_TEXT, RESTRICTED_NARRATION_TEXT));
+      if (this.displayMode.restrictedPrompt != null) {
+         output.add(NarratedElementType.USAGE, (Component)CommonComponents.joinForNarration(USAGE_TEXT, this.displayMode.restrictedPrompt.narration()));
       } else {
          output.add(NarratedElementType.USAGE, USAGE_TEXT);
       }

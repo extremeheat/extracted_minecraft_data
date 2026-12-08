@@ -3,6 +3,7 @@ package net.minecraft.client.renderer;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Sets;
 import com.mojang.blaze3d.framegraph.FrameGraphBuilder;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.resource.RenderTargetDescriptor;
@@ -12,7 +13,7 @@ import com.mojang.renderpearl.api.GpuFormat;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -23,7 +24,8 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -76,7 +78,7 @@ public class PostChain implements AutoCloseable {
    }
 
    private static PostPass createPass(final TextureManager textureManager, final PostChainConfig.Pass config, final Identifier id) throws ShaderManager.CompilationException {
-      RenderPipeline.Builder pipelineBuilder = RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET).withFragmentShader(config.fragmentShaderId()).withVertexShader(config.vertexShaderId()).withLocation(id);
+      RenderPipeline.Builder pipelineBuilder = RenderPipeline.builder(RenderPipelines.GLOBALS_SNIPPET).withPrimitiveTopology(PrimitiveTopology.TRIANGLES).withFragmentShader(config.fragmentShaderId()).withVertexShader(config.vertexShaderId()).withLocation(id);
       BindGroupLayout.Builder bindGroupLayoutBuilder = BindGroupLayout.builder();
 
       for(PostChainConfig.Input input : config.inputs()) {
@@ -92,7 +94,7 @@ public class PostChain implements AutoCloseable {
       pipelineBuilder.withBindGroupLayout(bindGroupLayoutBuilder.build());
       pipelineBuilder.withColorTargetState(ColorTargetState.DEFAULT);
       RenderPipeline pipeline = pipelineBuilder.build();
-      if (RenderSystem.getCompiledPipelineNullable(pipeline) == null) {
+      if (RenderSystem.getCompiledPipelineNullable(pipeline, RenderPassLayouts.COLOR_ONLY.subpass(0)) == null) {
          throw new ShaderManager.CompilationException("Failed to compile post processing pipeline " + String.valueOf(pipeline.getLocation()));
       } else {
          List<PostPass.Input> inputs = new ArrayList();
@@ -163,7 +165,7 @@ public class PostChain implements AutoCloseable {
                            var39 = var62;
                            if (true) {
                               boolean bilinear = (boolean)var39;
-                              AbstractTexture var42 = textureManager.getTexture(location.withPath((UnaryOperator)((path) -> "textures/effect/" + path + ".png")));
+                              TextureHandle var42 = textureManager.getTexture(location.withPath((UnaryOperator)((path) -> "textures/effect/" + path + ".png")));
                               inputs.add(new PostPass.TextureInput(samplerName, var42, width, height, bilinear));
                               continue label117;
                            }

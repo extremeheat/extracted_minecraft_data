@@ -332,6 +332,7 @@ public class VillagerTrades {
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_RED_SAND;
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_POINTED_DRIPSTONE;
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_SULFUR_SPIKE;
+   public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_ICICLE;
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_ROOTED_DIRT;
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_MOSS_BLOCK;
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_PALE_MOSS_BLOCK;
@@ -340,6 +341,7 @@ public class VillagerTrades {
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_FIREFLY_BUSH;
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_NAME_TAG;
    public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_SHELF_MUSHROOM;
+   public static final ResourceKey<VillagerTrade> WANDERING_TRADER_EMERALD_ICE_CRYSTAL;
 
    public VillagerTrades() {
       super();
@@ -365,7 +367,7 @@ public class VillagerTrades {
       register(context, FARMER_2_EMERALD_APPLE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.APPLE, 4), 16, 5, 0.05F).build());
       register(context, FARMER_3_EMERALD_COOKIE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 3), new ItemStackTemplate(Items.COOKIE, 18), 12, 10, 0.05F).build());
       register(context, FARMER_3_MELON_EMERALD, VillagerTrade.builder(new TradeCost(Items.MELON, 4), new ItemStackTemplate(Items.EMERALD), 12, 20, 0.05F).build());
-      register(context, FARMER_4_EMERALD_CAKE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 3), new ItemStackTemplate(Items.CAKE), 12, 15, 0.05F).build());
+      register(context, FARMER_4_EMERALD_CAKE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.CAKE), 12, 15, 0.05F).build());
       register(context, FARMER_4_EMERALD_SUSPICIOUS_STEW, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.SUSPICIOUS_STEW), 12, 15, 0.05F).addModifier((new SetStewEffectFunction.Builder()).withEffect(MobEffects.NIGHT_VISION, 5).withEffect(MobEffects.JUMP_BOOST, 8).withEffect(MobEffects.WEAKNESS, 7).withEffect(MobEffects.BLINDNESS, 6).withEffect(MobEffects.POISON, 14).withEffect(MobEffects.SATURATION, 7)).build());
       register(context, FARMER_5_EMERALD_GOLDEN_CARROT, VillagerTrade.builder(new TradeCost(Items.EMERALD, 3), new ItemStackTemplate(Items.GOLDEN_CARROT, 3), 12, 30, 0.05F).build());
       register(context, FARMER_5_EMERALD_GLISTENING_MELON_SLICE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 4), new ItemStackTemplate(Items.GLISTERING_MELON_SLICE, 3), 12, 30, 0.05F).build());
@@ -459,7 +461,7 @@ public class VillagerTrades {
       register(context, ARMORER_5_EMERALD_ENCHANTED_DIAMOND_HELMET, VillagerTrade.builder(new TradeCost(Items.EMERALD, 8), new ItemStackTemplate(Items.DIAMOND_HELMET), 3, 30, 0.2F).addModifiers(enchantedItem(items, enchantmentsForTradedEquipment, Items.DIAMOND_HELMET)).build());
       register(context, ARMORER_5_EMERALD_ENCHANTED_DIAMOND_CHESTPLATE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 16), new ItemStackTemplate(Items.DIAMOND_CHESTPLATE), 3, 30, 0.2F).addModifiers(enchantedItem(items, enchantmentsForTradedEquipment, Items.DIAMOND_CHESTPLATE)).build());
       register(context, WEAPONSMITH_1_EMERALD_IRON_AXE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 3), new ItemStackTemplate(Items.IRON_AXE), 12, 1, 0.2F).build());
-      register(context, WEAPONSMITH_1_EMERALD_ENCHANTED_IRON_SWORD, VillagerTrade.builder(new TradeCost(Items.EMERALD, 2), new ItemStackTemplate(Items.IRON_SWORD), 12, 1, 0.2F).addModifiers(enchantedItem(items, enchantmentsForTradedEquipment, Items.IRON_SWORD)).build());
+      register(context, WEAPONSMITH_1_EMERALD_ENCHANTED_IRON_SWORD, VillagerTrade.builder(new TradeCost(Items.EMERALD, 2), new ItemStackTemplate(Items.IRON_SWORD), 3, 1, 0.2F).addModifiers(enchantedItem(items, enchantmentsForTradedEquipment, Items.IRON_SWORD)).build());
       register(context, WEAPONSMITH_3_FLINT_EMERALD, VillagerTrade.builder(new TradeCost(Items.FLINT, 24), new ItemStackTemplate(Items.EMERALD), 12, 20, 0.05F).build());
       register(context, WEAPONSMITH_4_EMERALD_ENCHANTED_DIAMOND_AXE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 12), new ItemStackTemplate(Items.DIAMOND_AXE), 3, 15, 0.2F).addModifiers(enchantedItem(items, enchantmentsForTradedEquipment, Items.DIAMOND_AXE)).build());
       register(context, WEAPONSMITH_4_DIAMOND_EMERALD, VillagerTrade.builder(new TradeCost(Items.DIAMOND, 1), new ItemStackTemplate(Items.EMERALD), 12, 30, 0.05F).build());
@@ -562,12 +564,14 @@ public class VillagerTrades {
       context.register(WANDERING_TRADER_EMERALD_RED_SAND, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.RED_SAND, 4), 6, 1, 0.05F).build());
       context.register(WANDERING_TRADER_EMERALD_POINTED_DRIPSTONE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.POINTED_DRIPSTONE, 2), 5, 1, 0.05F).build());
       context.register(WANDERING_TRADER_EMERALD_SULFUR_SPIKE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.SULFUR_SPIKE, 2), 5, 1, 0.05F).build());
+      context.register(WANDERING_TRADER_EMERALD_ICICLE, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.ICICLE, 2), 5, 1, 0.05F).build());
       context.register(WANDERING_TRADER_EMERALD_ROOTED_DIRT, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.ROOTED_DIRT, 2), 5, 1, 0.05F).build());
       context.register(WANDERING_TRADER_EMERALD_MOSS_BLOCK, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.MOSS_BLOCK, 2), 5, 1, 0.05F).build());
       context.register(WANDERING_TRADER_EMERALD_PALE_MOSS_BLOCK, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.PALE_MOSS_BLOCK, 2), 5, 1, 0.05F).build());
       context.register(WANDERING_TRADER_EMERALD_FIREFLY_BUSH, VillagerTrade.builder(new TradeCost(Items.EMERALD, 3), new ItemStackTemplate(Items.FIREFLY_BUSH), 12, 1, 0.05F).build());
       context.register(WANDERING_TRADER_EMERALD_NAME_TAG, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.NAME_TAG), 5, 1, 0.05F).build());
       context.register(WANDERING_TRADER_EMERALD_SHELF_MUSHROOM, VillagerTrade.builder(new TradeCost(Items.EMERALD, 1), new ItemStackTemplate(Items.SHELF_MUSHROOM, 3), 12, 1, 0.05F).build());
+      context.register(WANDERING_TRADER_EMERALD_ICE_CRYSTAL, VillagerTrade.builder(new TradeCost(Items.EMERALD, 2), new ItemStackTemplate(Items.ICE_CRYSTAL), 5, 1, 0.05F).build());
    }
 
    private static VillagerTrade createWanderingTraderCoralBlockSell(final Item item) {
@@ -835,21 +839,21 @@ public class VillagerTrades {
    }
 
    static {
-      SHEPHERD_2_EMERALD_WOOL = ColorCollection.NAMES.<ResourceKey<VillagerTrade>>map((color) -> resourceKey("shepherd/2/emerald_" + color + "_wool"));
-      SHEPHERD_2_EMERALD_CARPETS = ColorCollection.NAMES.<ResourceKey<VillagerTrade>>map((color) -> resourceKey("shepherd/2/emerald_" + color + "_carpet"));
+      SHEPHERD_2_EMERALD_WOOL = ColorCollection.NAMES.map((color) -> resourceKey("shepherd/2/emerald_" + color + "_wool"));
+      SHEPHERD_2_EMERALD_CARPETS = ColorCollection.NAMES.map((color) -> resourceKey("shepherd/2/emerald_" + color + "_carpet"));
       SHEPHERD_3_YELLOW_DYE_EMERALD = resourceKey("shepherd/3/yellow_dye_emerald");
       SHEPHERD_3_LIGHT_GRAY_DYE_EMERALD = resourceKey("shepherd/3/light_gray_dye_emerald");
       SHEPHERD_3_ORANGE_DYE_EMERALD = resourceKey("shepherd/3/orange_dye_emerald");
       SHEPHERD_3_RED_DYE_EMERALD = resourceKey("shepherd/3/red_dye_emerald");
       SHEPHERD_3_PINK_DYE_EMERALD = resourceKey("shepherd/3/pink_dye_emerald");
-      SHEPHERD_3_EMERALD_BED = ColorCollection.NAMES.<ResourceKey<VillagerTrade>>map((color) -> resourceKey("shepherd/3/emerald_" + color + "_bed"));
+      SHEPHERD_3_EMERALD_BED = ColorCollection.NAMES.map((color) -> resourceKey("shepherd/3/emerald_" + color + "_bed"));
       SHEPHERD_4_BROWN_DYE_EMERALD = resourceKey("shepherd/4/brown_dye_emerald");
       SHEPHERD_4_PURPLE_DYE_EMERALD = resourceKey("shepherd/4/purple_dye_emerald");
       SHEPHERD_4_BLUE_DYE_EMERALD = resourceKey("shepherd/4/blue_dye_emerald");
       SHEPHERD_4_GREEN_DYE_EMERALD = resourceKey("shepherd/4/green_dye_emerald");
       SHEPHERD_4_MAGENTA_DYE_EMERALD = resourceKey("shepherd/4/magenta_dye_emerald");
       SHEPHERD_4_CYAN_DYE_EMERALD = resourceKey("shepherd/4/cyan_dye_emerald");
-      SHEPHERD_4_EMERALD_BANNER = ColorCollection.NAMES.<ResourceKey<VillagerTrade>>map((color) -> resourceKey("shepherd/4/emerald_" + color + "_banner"));
+      SHEPHERD_4_EMERALD_BANNER = ColorCollection.NAMES.map((color) -> resourceKey("shepherd/4/emerald_" + color + "_banner"));
       SHEPHERD_5_EMERALD_PAINTING = resourceKey("shepherd/5/emerald_painting");
       FLETCHER_1_STICK_EMERALD = resourceKey("fletcher/1/stick_emerald");
       FLETCHER_1_EMERALD_ARROW = resourceKey("fletcher/1/emerald_arrow");
@@ -992,8 +996,8 @@ public class VillagerTrades {
       MASON_3_EMERALD_POLISHED_DIORITE = resourceKey("mason/3/emerald_polished_diorite");
       MASON_3_EMERALD_POLISHED_GRANTITE = resourceKey("mason/3/emerald_polished_granite");
       MASON_4_QUARTZ_EMERALD = resourceKey("mason/4/quartz_emerald");
-      MASON_4_EMERALD_TERRACOTTA = ColorCollection.NAMES.<ResourceKey<VillagerTrade>>map((color) -> resourceKey("mason/4/emerald_" + color + "_terracotta"));
-      MASON_4_EMERALD_GLAZED_TERRACOTTA = ColorCollection.NAMES.<ResourceKey<VillagerTrade>>map((color) -> resourceKey("mason/4/emerald_" + color + "_glazed_terracotta"));
+      MASON_4_EMERALD_TERRACOTTA = ColorCollection.NAMES.map((color) -> resourceKey("mason/4/emerald_" + color + "_terracotta"));
+      MASON_4_EMERALD_GLAZED_TERRACOTTA = ColorCollection.NAMES.map((color) -> resourceKey("mason/4/emerald_" + color + "_glazed_terracotta"));
       MASON_5_EMERALD_QUARTZ_PILLAR = resourceKey("mason/5/emerald_quartz_pillar");
       MASON_5_EMERALD_QUARTZ_BLOCK = resourceKey("mason/5/emerald_quartz_block");
       WANDERING_TRADER_WATER_BOTTLE_EMERALD = resourceKey("wandering_trader/water_bottle_emerald");
@@ -1057,7 +1061,7 @@ public class VillagerTrades {
       WANDERING_TRADER_EMERALD_PALE_OAK_SAPLING = resourceKey("wandering_trader/emerald_pale_oak_sapling");
       WANDERING_TRADER_EMERALD_POPLAR_SAPLING = resourceKey("wandering_trader/emerald_poplar_sapling");
       WANDERING_TRADER_EMERALD_MANGROVE_PROPAGULE = resourceKey("wandering_trader/emerald_mangrove_propagule");
-      WANDERING_TRADER_EMERALD_DYE = ColorCollection.NAMES.<ResourceKey<VillagerTrade>>map((color) -> resourceKey("wandering_trader/emerald_" + color + "_dye"));
+      WANDERING_TRADER_EMERALD_DYE = ColorCollection.NAMES.map((color) -> resourceKey("wandering_trader/emerald_" + color + "_dye"));
       WANDERING_TRADER_EMERALD_BRAIN_CORAL_BLOCK = resourceKey("wandering_trader/emerald_brain_coral_block");
       WANDERING_TRADER_EMERALD_BUBBLE_CORAL_BLOCK = resourceKey("wandering_trader/emerald_bubble_coral_block");
       WANDERING_TRADER_EMERALD_FIRE_CORAL_BLOCK = resourceKey("wandering_trader/emerald_fire_coral_block");
@@ -1073,6 +1077,7 @@ public class VillagerTrades {
       WANDERING_TRADER_EMERALD_RED_SAND = resourceKey("wandering_trader/emerald_red_sand");
       WANDERING_TRADER_EMERALD_POINTED_DRIPSTONE = resourceKey("wandering_trader/emerald_pointed_dripstone");
       WANDERING_TRADER_EMERALD_SULFUR_SPIKE = resourceKey("wandering_trader/emerald_sulfur_spike");
+      WANDERING_TRADER_EMERALD_ICICLE = resourceKey("wandering_trader/emerald_icicle");
       WANDERING_TRADER_EMERALD_ROOTED_DIRT = resourceKey("wandering_trader/emerald_rooted_dirt");
       WANDERING_TRADER_EMERALD_MOSS_BLOCK = resourceKey("wandering_trader/emerald_moss_block");
       WANDERING_TRADER_EMERALD_PALE_MOSS_BLOCK = resourceKey("wandering_trader/emerald_pale_moss_block");
@@ -1081,5 +1086,6 @@ public class VillagerTrades {
       WANDERING_TRADER_EMERALD_FIREFLY_BUSH = resourceKey("wandering_trader/emerald_firefly_bush");
       WANDERING_TRADER_EMERALD_NAME_TAG = resourceKey("wandering_trader/emerald_name_tag");
       WANDERING_TRADER_EMERALD_SHELF_MUSHROOM = resourceKey("wandering_trader/emerald_shelf_mushroom");
+      WANDERING_TRADER_EMERALD_ICE_CRYSTAL = resourceKey("wandering_trader/emerald_ice_crystal");
    }
 }

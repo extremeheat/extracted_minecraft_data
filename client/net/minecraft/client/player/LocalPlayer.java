@@ -1,7 +1,7 @@
 package net.minecraft.client.player;
 
-import com.google.common.collect.Lists;
 import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
@@ -45,6 +45,7 @@ import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerAbilitiesPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerInputPacket;
 import net.minecraft.network.protocol.game.ServerboundRecipeBookSeenRecipePacket;
@@ -121,7 +122,7 @@ public class LocalPlayer extends AbstractClientPlayer {
    private final StatsCounter stats;
    private final ClientRecipeBook recipeBook;
    private final TickThrottler dropSpamThrottler = new TickThrottler(20, 1280);
-   private final List<AmbientSoundHandler> ambientSoundHandlers = Lists.newArrayList();
+   private final List<AmbientSoundHandler> ambientSoundHandlers = new ArrayList();
    private PermissionSet permissions;
    private ChatAbilities chatAbilities;
    private double xLast;
@@ -163,6 +164,7 @@ public class LocalPlayer extends AbstractClientPlayer {
    private int waterVisionTime;
    private boolean showDeathScreen;
    private boolean doLimitedCrafting;
+   private int ridingSoundId;
 
    public LocalPlayer(final Minecraft minecraft, final ClientLevel level, final ClientPacketListener connection, final StatsCounter stats, final ClientRecipeBook recipeBook, final Input lastSentInput, final boolean wasSprinting, final ChatAbilities chatAbilities, final ItemActivation itemActivation) {
       super(level, connection.getLocalGameProfile());
@@ -193,20 +195,25 @@ public class LocalPlayer extends AbstractClientPlayer {
       if (!super.startRiding(entity, force, sendEventAndTriggers)) {
          return false;
       } else {
+         int ridingSoundId = ++this.ridingSoundId;
          if (entity instanceof AbstractMinecart) {
             AbstractMinecart minecart = (AbstractMinecart)entity;
-            this.minecraft.getSoundManager().play(new RidingMinecartSoundInstance(this, minecart, true, SoundEvents.MINECART_INSIDE_UNDERWATER, 0.0F, 0.75F, 1.0F));
-            this.minecraft.getSoundManager().play(new RidingMinecartSoundInstance(this, minecart, false, SoundEvents.MINECART_INSIDE, 0.0F, 0.75F, 1.0F));
+            this.minecraft.getSoundManager().play(new RidingMinecartSoundInstance(this, ridingSoundId, minecart, true, SoundEvents.MINECART_INSIDE_UNDERWATER, 0.0F, 0.75F, 1.0F));
+            this.minecraft.getSoundManager().play(new RidingMinecartSoundInstance(this, ridingSoundId, minecart, false, SoundEvents.MINECART_INSIDE, 0.0F, 0.75F, 1.0F));
          } else if (entity instanceof HappyGhast) {
             HappyGhast happyGhast = (HappyGhast)entity;
-            this.minecraft.getSoundManager().play(new RidingEntitySoundInstance(this, happyGhast, false, SoundEvents.HAPPY_GHAST_RIDING, happyGhast.getSoundSource(), 0.0F, 1.0F, 5.0F));
+            this.minecraft.getSoundManager().play(new RidingEntitySoundInstance(this, ridingSoundId, happyGhast, false, SoundEvents.HAPPY_GHAST_RIDING, happyGhast.getSoundSource(), 0.0F, 1.0F, 5.0F));
          } else if (entity instanceof AbstractNautilus) {
             AbstractNautilus nautilus = (AbstractNautilus)entity;
-            this.minecraft.getSoundManager().play(new RidingEntitySoundInstance(this, nautilus, true, SoundEvents.NAUTILUS_RIDING, nautilus.getSoundSource(), 0.0F, 1.0F, 5.0F));
+            this.minecraft.getSoundManager().play(new RidingEntitySoundInstance(this, ridingSoundId, nautilus, true, nautilus.getRidingSound(), nautilus.getSoundSource(), 0.0F, 1.0F, 5.0F));
          }
 
          return true;
       }
+   }
+
+   public int getRidingSoundId() {
+      return this.ridingSoundId;
    }
 
    public void removeVehicle() {
@@ -562,6 +569,11 @@ public class LocalPlayer extends AbstractClientPlayer {
       this.startedUsingItem = false;
    }
 
+   public void cancelUsingItem() {
+      super.cancelUsingItem();
+      this.connection.send(new ServerboundPlayerActionPacket(ServerboundPlayerActionPacket.Action.CANCEL_USE_ITEM, BlockPos.ZERO, Direction.DOWN));
+   }
+
    public InteractionHand getUsedItemHand() {
       return (InteractionHand)Objects.requireNonNullElse(this.usingItemHand, InteractionHand.MAIN_HAND);
    }
@@ -841,10 +853,9 @@ public class LocalPlayer extends AbstractClientPlayer {
 
       if (this.isEyeInFluid(FluidTags.WATER)) {
          int speed = this.isSpectator() ? 10 : 1;
-         this.waterVisionTime = Mth.clamp(this.waterVisionTime + speed, 0, 600);
+         this.waterVisionTime = Math.clamp((long)(this.waterVisionTime + speed), 0, 600);
       } else if (this.waterVisionTime > 0) {
-         this.isEyeInFluid(FluidTags.WATER);
-         this.waterVisionTime = Mth.clamp(this.waterVisionTime - 10, 0, 600);
+         this.waterVisionTime = Math.clamp((long)(this.waterVisionTime - 10), 0, 600);
       }
 
       if (abilities.flying && this.isControlledCamera()) {
@@ -858,7 +869,7 @@ public class LocalPlayer extends AbstractClientPlayer {
          }
 
          if (inputYa != 0) {
-            this.setDeltaMovement(this.getDeltaMovement().add(0.0, (double)((float)inputYa * abilities.getFlyingSpeed() * 3.0F), 0.0));
+            this.addDeltaMovement(0.0, (double)((float)inputYa * abilities.getFlyingSpeed() * 3.0F), 0.0);
          }
       }
 
@@ -903,7 +914,7 @@ public class LocalPlayer extends AbstractClientPlayer {
    }
 
    private boolean shouldStopSwimSprinting() {
-      return !this.isSprintingPossible(true) || !this.isInWater() || !this.input.hasForwardImpulse() && !this.onGround() && !this.input.keyPresses.shift();
+      return !this.isSprintingPossible(true) || !this.isInSwimmableLiquid() || !this.input.hasForwardImpulse() && !this.onGround() && !this.input.keyPresses.shift();
    }
 
    public Portal.Transition getActivePortalLocalTransition() {
@@ -940,7 +951,7 @@ public class LocalPlayer extends AbstractClientPlayer {
          step = -0.05F;
       }
 
-      this.portalEffectIntensity = Mth.clamp(this.portalEffectIntensity + step, 0.0F, 1.0F);
+      this.portalEffectIntensity = Math.clamp(this.portalEffectIntensity + step, 0.0F, 1.0F);
    }
 
    private void tickSpinningEffect() {
@@ -1045,7 +1056,7 @@ public class LocalPlayer extends AbstractClientPlayer {
                   Vec3 rightSegEnd = segEnd.add(rightOffset);
                   Iterable<VoxelShape> collisions = this.level().getCollisions(this, testBox);
                   Iterator<AABB> shape = StreamSupport.stream(collisions.spliterator(), false).flatMap((s) -> s.toAabbs().stream()).iterator();
-                  float obstacleHeight = 1.4E-45F;
+                  float obstacleHeight = -1.0F / 0.0F;
 
                   while(shape.hasNext()) {
                      AABB box = (AABB)shape.next();
@@ -1077,7 +1088,7 @@ public class LocalPlayer extends AbstractClientPlayer {
                      }
                   }
 
-                  if (obstacleHeight != 1.4E-45F) {
+                  if (obstacleHeight != -1.0F / 0.0F) {
                      float ydelta = (float)((double)obstacleHeight - this.getY());
                      if (!(ydelta <= 0.5F) && !(ydelta > jumpHeight)) {
                         this.autoJumpTime = 1;
@@ -1138,7 +1149,7 @@ public class LocalPlayer extends AbstractClientPlayer {
    }
 
    private boolean canStartSprinting() {
-      return !this.isSprinting() && this.input.hasForwardImpulse() && this.isSprintingPossible(this.getAbilities().flying) && !this.isSlowDueToUsingItem() && (!this.isFallFlying() || this.isUnderWater()) && (!this.isMovingSlowly() || this.isUnderWater());
+      return !this.isSprinting() && this.input.hasForwardImpulse() && this.isSprintingPossible(this.getAbilities().flying) && !this.isSlowDueToUsingItem() && (!this.isFallFlying() || this.isEyeInFluid(FluidTags.SWIMMABLE)) && (!this.isMovingSlowly() || this.isEyeInFluid(FluidTags.SWIMMABLE));
    }
 
    private boolean vehicleCanSprint(final Entity vehicle) {
@@ -1154,8 +1165,8 @@ public class LocalPlayer extends AbstractClientPlayer {
          if ((float)this.waterVisionTime >= 600.0F) {
             return 1.0F;
          } else {
-            float a = Mth.clamp((float)this.waterVisionTime / 100.0F, 0.0F, 1.0F);
-            float b = (float)this.waterVisionTime < 100.0F ? 0.0F : Mth.clamp(((float)this.waterVisionTime - 100.0F) / 500.0F, 0.0F, 1.0F);
+            float a = Math.clamp((float)this.waterVisionTime / 100.0F, 0.0F, 1.0F);
+            float b = (float)this.waterVisionTime < 100.0F ? 0.0F : Math.clamp(((float)this.waterVisionTime - 100.0F) / 500.0F, 0.0F, 1.0F);
             return a * 0.6F + b * 0.39999998F;
          }
       }

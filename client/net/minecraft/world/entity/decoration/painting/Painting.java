@@ -11,13 +11,9 @@ import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.protocol.Packet;
-import net.minecraft.network.protocol.game.ClientGamePacketListener;
-import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
-import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.PaintingVariantTags;
@@ -55,6 +51,7 @@ public class Painting extends HangingEntity {
       super.onSyncedDataUpdated(accessor);
       if (DATA_PAINTING_VARIANT_ID.equals(accessor)) {
          this.recalculateBoundingBox();
+         this.setOldPos();
       }
 
    }
@@ -97,7 +94,7 @@ public class Painting extends HangingEntity {
          candidate.setDirection(direction);
          potentialVariants.removeIf((variant) -> {
             candidate.setVariant(variant);
-            return !candidate.survives();
+            return !candidate.canBePlaced();
          });
          if (potentialVariants.isEmpty()) {
             return Optional.empty();
@@ -164,7 +161,7 @@ public class Painting extends HangingEntity {
 
    public void dropItem(final ServerLevel level, final @Nullable Entity causedBy) {
       if ((Boolean)level.getGameRules().get(GameRules.ENTITY_DROPS)) {
-         this.playSound(SoundEvents.PAINTING_BREAK, 1.0F, 1.0F);
+         this.playSound(SoundEvents.PAINTING_BREAK);
          if (causedBy instanceof Player) {
             Player player = (Player)causedBy;
             if (player.hasInfiniteMaterials()) {
@@ -179,24 +176,11 @@ public class Painting extends HangingEntity {
    }
 
    public void playPlacementSound() {
-      this.playSound(SoundEvents.PAINTING_PLACE, 1.0F, 1.0F);
+      this.playSound(SoundEvents.PAINTING_PLACE);
    }
 
    public void snapTo(final double x, final double y, final double z, final float yRot, final float xRot) {
       this.setPos(x, y, z);
-   }
-
-   public Vec3 trackingPosition() {
-      return Vec3.atLowerCornerOf(this.pos);
-   }
-
-   public Packet<ClientGamePacketListener> getAddEntityPacket(final ServerEntity serverEntity) {
-      return new ClientboundAddEntityPacket(this, this.getDirection().get3DDataValue(), this.getPos());
-   }
-
-   public void recreateFromPacket(final ClientboundAddEntityPacket packet) {
-      super.recreateFromPacket(packet);
-      this.setDirection(Direction.from3DDataValue(packet.getData()));
    }
 
    public ItemStack getPickResult() {

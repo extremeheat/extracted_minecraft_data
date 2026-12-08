@@ -1,7 +1,7 @@
 package net.minecraft.world.entity.animal.bee;
 
-import com.google.common.collect.Lists;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -21,7 +22,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.PoiTypeTags;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.util.TimeUtil;
 import net.minecraft.util.VisibleForDebug;
@@ -49,7 +49,7 @@ import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.FlyingMoveControl;
-import net.minecraft.world.entity.ai.control.LookControl;
+import net.minecraft.world.entity.ai.control.StandardLookControl;
 import net.minecraft.world.entity.ai.goal.BreedGoal;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.FollowParentGoal;
@@ -159,7 +159,7 @@ public class Bee extends Animal implements NeutralMob {
       this.setPathfindingMalus(PathType.FIRE, -1.0F);
       this.setPathfindingMalus(PathType.WATER, -1.0F);
       this.setPathfindingMalus(PathType.WATER_BORDER, 16.0F);
-      this.setPathfindingMalus(PathType.COCOA, -1.0F);
+      this.setPathfindingMalus(PathType.AVOID_IN_AIR, -1.0F);
       this.setPathfindingMalus(PathType.FENCE, -1.0F);
    }
 
@@ -242,7 +242,7 @@ public class Bee extends Animal implements NeutralMob {
 
          this.setHasStung(true);
          this.stopBeingAngry();
-         this.playSound(SoundEvents.BEE_STING, 1.0F, 1.0F);
+         this.playSound(SoundEvents.BEE_STING);
       }
 
       return wasHurt;
@@ -366,7 +366,7 @@ public class Bee extends Animal implements NeutralMob {
 
       if (hasStung) {
          ++this.timeSinceSting;
-         if (this.timeSinceSting % 5 == 0 && this.random.nextInt(Mth.clamp(1200 - this.timeSinceSting, 1, 1200)) == 0) {
+         if (this.timeSinceSting % 5 == 0 && this.random.nextInt(Math.clamp((long)(1200 - this.timeSinceSting), 1, 1200)) == 0) {
             this.hurtServer(level, this.damageSources().generic(), this.getHealth());
          }
       }
@@ -597,7 +597,7 @@ public class Bee extends Animal implements NeutralMob {
       return (Bee)EntityTypes.BEE.create(level, (EntitySpawnReason)EntitySpawnReason.BREEDING);
    }
 
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
    }
 
    public boolean isFlapping() {
@@ -626,8 +626,8 @@ public class Bee extends Animal implements NeutralMob {
       }
    }
 
-   protected void jumpInLiquid(final TagKey<Fluid> type) {
-      this.setDeltaMovement(this.getDeltaMovement().add(0.0, 0.01, 0.0));
+   protected void jumpInLiquid(final List<Holder<Fluid>> fluidTypes) {
+      this.addDeltaMovement(0.0, 0.01, 0.0);
    }
 
    public Vec3 getLeashOffset() {
@@ -786,7 +786,7 @@ public class Bee extends Animal implements NeutralMob {
       public BeeGoToHiveGoal() {
          Objects.requireNonNull(Bee.this);
          super();
-         this.blacklistedTargets = Lists.newArrayList();
+         this.blacklistedTargets = new ArrayList();
          this.setFlags(EnumSet.of(Goal.Flag.MOVE));
       }
 
@@ -933,7 +933,7 @@ public class Bee extends Animal implements NeutralMob {
       }
    }
 
-   private class BeeLookControl extends LookControl {
+   private class BeeLookControl extends StandardLookControl {
       public BeeLookControl(final Mob mob) {
          Objects.requireNonNull(Bee.this);
          super(mob);
@@ -1082,7 +1082,7 @@ public class Bee extends Animal implements NeutralMob {
                      ++this.successfulPollinatingTicks;
                      if (Bee.this.random.nextFloat() < 0.05F && this.successfulPollinatingTicks > this.lastSoundPlayedTick + 60) {
                         this.lastSoundPlayedTick = this.successfulPollinatingTicks;
-                        Bee.this.playSound(SoundEvents.BEE_POLLINATE, 1.0F, 1.0F);
+                        Bee.this.playSound(SoundEvents.BEE_POLLINATE);
                      }
 
                   }

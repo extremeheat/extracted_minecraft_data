@@ -61,7 +61,7 @@ public class DolphinJumpGoal extends JumpGoal {
 
    public void start() {
       Direction direction = this.dolphin.getMotionDirection();
-      this.dolphin.setDeltaMovement(this.dolphin.getDeltaMovement().add((double)direction.getStepX() * 0.6, 0.7, (double)direction.getStepZ() * 0.6));
+      this.dolphin.addDeltaMovement((double)direction.getStepX() * 0.6, 0.7, (double)direction.getStepZ() * 0.6);
       this.dolphin.getNavigation().stop();
    }
 
@@ -77,7 +77,7 @@ public class DolphinJumpGoal extends JumpGoal {
       }
 
       if (this.breached && !alreadyBreached) {
-         this.dolphin.playSound(SoundEvents.DOLPHIN_JUMP, 1.0F, 1.0F);
+         this.dolphin.playSound(SoundEvents.DOLPHIN_JUMP);
       }
 
       Vec3 movement = this.dolphin.getDeltaMovement();

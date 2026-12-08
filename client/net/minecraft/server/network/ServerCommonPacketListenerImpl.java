@@ -3,6 +3,7 @@ package net.minecraft.server.network;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import io.netty.channel.ChannelFutureListener;
+import java.util.Map;
 import java.util.Objects;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
@@ -23,6 +24,9 @@ import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.ServerboundKeepAlivePacket;
 import net.minecraft.network.protocol.common.ServerboundPongPacket;
 import net.minecraft.network.protocol.common.ServerboundResourcePackPacket;
+import net.minecraft.network.protocol.common.custom.BrandPayload;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.network.protocol.common.custom.ModListPayload;
 import net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
@@ -38,6 +42,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    public static final int LATENCY_CHECK_INTERVAL = 15000;
    private static final int CLOSED_LISTENER_TIMEOUT = 15000;
    private static final Component TIMEOUT_DISCONNECTION_MESSAGE = Component.translatable("disconnect.timeout");
+   private static final DisconnectionDetails SHUTDOWN_DISCONNECTION_DETAILS = new DisconnectionDetails(Component.translatable("multiplayer.disconnect.server_shutdown"));
    static final Component DISCONNECT_UNEXPECTED_QUERY = Component.translatable("multiplayer.disconnect.unexpected_query_response");
    protected final MinecraftServer server;
    protected final Connection connection;
@@ -49,6 +54,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    private boolean closed = false;
    private int latency;
    private volatile boolean suspendFlushingOnServerThread = false;
+   private final ClientDebugInfo debugInfo;
 
    public ServerCommonPacketListenerImpl(final MinecraftServer server, final Connection connection, final CommonListenerCookie cookie) {
       super();
@@ -57,6 +63,7 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
       this.keepAliveTime = Util.getMillis();
       this.latency = cookie.latency();
       this.transferred = cookie.transferred();
+      this.debugInfo = cookie.debugInfo();
    }
 
    private void close() {
@@ -75,9 +82,10 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
 
    }
 
-   public void onPacketError(final Packet packet, final Exception e) throws ReportedException {
-      ServerCommonPacketListener.super.onPacketError(packet, e);
+   public void onPacketError(final Packet<?> packet, final Exception e) throws ReportedException {
+      LOGGER.error("Failed to handle packet {}, suppressing error", packet, e);
       this.server.reportPacketHandlingException(e, packet.type());
+      this.disconnect(Connection.PACKET_HANDLER_ERROR_DISCONNECT_REASON);
    }
 
    public void handleKeepAlive(final ServerboundKeepAlivePacket packet) {
@@ -95,6 +103,42 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    }
 
    public void handleCustomPayload(final ServerboundCustomPayloadPacket packet) {
+      PacketUtils.ensureRunningOnSameThread(packet, this, (PacketProcessor)this.server.packetProcessor());
+      ModListPayload var10000 = packet.payload();
+      Objects.requireNonNull(var10000);
+      CustomPacketPayload var2 = var10000;
+      byte var3 = 0;
+      //$FF: var3->value
+      //0->net/minecraft/network/protocol/common/custom/BrandPayload
+      //1->net/minecraft/network/protocol/common/custom/ModListPayload
+      switch (var2.typeSwitch<invokedynamic>(var2, var3)) {
+         case 0:
+            BrandPayload var4 = (BrandPayload)var2;
+            BrandPayload var14 = var4;
+
+            try {
+               var15 = var14.brand();
+            } catch (Throwable var10) {
+               throw new MatchException(var10.toString(), var10);
+            }
+
+            String brand = var15;
+            this.debugInfo.setBrand(brand);
+            break;
+         case 1:
+            ModListPayload brand = (ModListPayload)var2;
+            var10000 = brand;
+
+            try {
+               var13 = var10000.entries();
+            } catch (Throwable var9) {
+               throw new MatchException(var9.toString(), var9);
+            }
+
+            Map entries = var13;
+            this.debugInfo.appendModInfo(entries);
+      }
+
    }
 
    public void handleCustomClickAction(final ServerboundCustomClickActionPacket packet) {
@@ -181,10 +225,12 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
    public void disconnect(final DisconnectionDetails details) {
       this.connection.send(new ClientboundDisconnectPacket(details.reason()), PacketSendListener.thenRun(() -> this.connection.disconnect(details)));
       this.connection.setReadOnly();
-      MinecraftServer var10000 = this.server;
-      Connection var10001 = this.connection;
-      Objects.requireNonNull(var10001);
-      var10000.executeBlocking(var10001::handleDisconnection);
+   }
+
+   public void disconnectForShutdown() {
+      this.connection.send(new ClientboundDisconnectPacket(SHUTDOWN_DISCONNECTION_DETAILS.reason()));
+      this.connection.disconnectNonBlocking(SHUTDOWN_DISCONNECTION_DETAILS);
+      this.connection.handleDisconnectionOnShutdown();
    }
 
    protected boolean isSingleplayerOwner() {
@@ -202,7 +248,11 @@ public abstract class ServerCommonPacketListenerImpl implements ServerCommonPack
       return this.latency;
    }
 
+   public ClientDebugInfo debugInfo() {
+      return this.debugInfo;
+   }
+
    protected CommonListenerCookie createCookie(final ClientInformation clientInformation) {
-      return new CommonListenerCookie(this.playerProfile(), this.latency, clientInformation, this.transferred);
+      return new CommonListenerCookie(this.playerProfile(), this.latency, clientInformation, this.transferred, this.debugInfo);
    }
 }

@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.tags.ItemTags;
@@ -223,7 +224,7 @@ public class Wolf extends TamableAnimal implements NeutralMob {
    }
 
    protected void playStepSound(final BlockPos pos, final BlockState blockState) {
-      this.playSound((SoundEvent)this.getSoundSet().stepSound().value(), 0.15F, 1.0F);
+      this.getSoundSet().stepSound().ifPresent((s) -> this.playSound(s, 0.15F, 1.0F));
    }
 
    protected void addAdditionalSaveData(final ValueOutput output) {
@@ -257,22 +258,22 @@ public class Wolf extends TamableAnimal implements NeutralMob {
       return super.finalizeSpawn(level, difficulty, spawnReason, groupData);
    }
 
-   protected SoundEvent getAmbientSound() {
+   protected @Nullable SoundEvent getAmbientSound() {
       if (this.isAngry()) {
-         return (SoundEvent)this.getSoundSet().growlSound().value();
+         return (SoundEvent)this.getSoundSet().growlSound().map(Holder::value).orElse((Object)null);
       } else if (this.random.nextInt(3) == 0) {
-         return this.isTame() && this.getHealth() < 20.0F ? (SoundEvent)this.getSoundSet().whineSound().value() : (SoundEvent)this.getSoundSet().pantSound().value();
+         return this.isTame() && this.getHealth() < 20.0F ? (SoundEvent)this.getSoundSet().whineSound().map(Holder::value).orElse((Object)null) : (SoundEvent)this.getSoundSet().pantSound().map(Holder::value).orElse((Object)null);
       } else {
-         return (SoundEvent)this.getSoundSet().ambientSound().value();
+         return (SoundEvent)this.getSoundSet().ambientSound().map(Holder::value).orElse((Object)null);
       }
    }
 
-   protected SoundEvent getHurtSound(final DamageSource source) {
-      return this.canArmorAbsorb(source) ? SoundEvents.WOLF_ARMOR_DAMAGE : (SoundEvent)this.getSoundSet().hurtSound().value();
+   protected @Nullable SoundEvent getHurtSound(final DamageSource source) {
+      return this.canArmorAbsorb(source) ? SoundEvents.WOLF_ARMOR_DAMAGE : (SoundEvent)this.getSoundSet().hurtSound().map(Holder::value).orElse((Object)null);
    }
 
-   protected SoundEvent getDeathSound() {
-      return (SoundEvent)this.getSoundSet().deathSound().value();
+   protected @Nullable SoundEvent getDeathSound() {
+      return (SoundEvent)this.getSoundSet().deathSound().map(Holder::value).orElse((Object)null);
    }
 
    protected float getSoundVolume() {
@@ -421,25 +422,33 @@ public class Wolf extends TamableAnimal implements NeutralMob {
    public InteractionResult mobInteract(final Player player, final InteractionHand hand) {
       ItemStack itemStack = player.getItemInHand(hand);
       if (this.isTame()) {
-         if (this.isFood(itemStack) && this.getHealth() < this.getMaxHealth()) {
+         if (this.isFood(itemStack) && this.canHealNaturally()) {
             this.feed(player, hand, itemStack, 2.0F, 2.0F);
             return InteractionResult.SUCCESS;
-         }
+         } else {
+            if (itemStack.is(ItemTags.WOLF_COLLAR_DYES) && this.isOwnedBy(player)) {
+               DyeColor color = (DyeColor)itemStack.get(DataComponents.DYE);
+               if (color != null && color != this.getCollarColor()) {
+                  this.level().playSound(player, this, SoundEvents.DYE_USE, SoundSource.PLAYERS);
+                  this.setCollarColor(color);
+                  itemStack.consume(1, player);
+                  return InteractionResult.SUCCESS;
+               }
+            } else {
+               if (this.isEquippableInSlot(itemStack, EquipmentSlot.BODY) && !this.isWearingBodyArmor() && this.isOwnedBy(player) && !this.isBaby()) {
+                  this.setItemSlotAndDropWhenKilled(EquipmentSlot.BODY, itemStack.copyWithCount(1));
+                  itemStack.consume(1, player);
+                  return InteractionResult.SUCCESS;
+               }
 
-         if (!itemStack.is(ItemTags.WOLF_COLLAR_DYES) || !this.isOwnedBy(player)) {
-            if (this.isEquippableInSlot(itemStack, EquipmentSlot.BODY) && !this.isWearingBodyArmor() && this.isOwnedBy(player) && !this.isBaby()) {
-               this.setItemSlotAndDropWhenKilled(EquipmentSlot.BODY, itemStack.copyWithCount(1));
-               itemStack.consume(1, player);
-               return InteractionResult.SUCCESS;
-            }
-
-            if (this.isInSittingPose() && this.isWearingBodyArmor() && this.isOwnedBy(player) && this.getBodyArmorItem().isDamaged() && this.getBodyArmorItem().isValidRepairItem(itemStack)) {
-               itemStack.shrink(1);
-               this.playSound(SoundEvents.WOLF_ARMOR_REPAIR);
-               ItemStack armor = this.getBodyArmorItem();
-               int repairUnit = (int)((float)armor.getMaxDamage() * 0.125F);
-               armor.setDamageValue(Math.max(0, armor.getDamageValue() - repairUnit));
-               return InteractionResult.SUCCESS;
+               if (this.isInSittingPose() && this.isWearingBodyArmor() && this.isOwnedBy(player) && this.getBodyArmorItem().isDamaged() && this.getBodyArmorItem().isValidRepairItem(itemStack)) {
+                  itemStack.shrink(1);
+                  this.playSound(SoundEvents.WOLF_ARMOR_REPAIR);
+                  ItemStack armor = this.getBodyArmorItem();
+                  int repairUnit = (int)((float)armor.getMaxDamage() * 0.125F);
+                  armor.setDamageValue(Math.max(0, armor.getDamageValue() - repairUnit));
+                  return InteractionResult.SUCCESS;
+               }
             }
 
             InteractionResult interactionResult = super.mobInteract(player, hand);
@@ -449,24 +458,17 @@ public class Wolf extends TamableAnimal implements NeutralMob {
                this.navigation.stop();
                this.setTarget((LivingEntity)null);
                return InteractionResult.SUCCESS.withoutItem();
+            } else {
+               return interactionResult;
             }
-
-            return interactionResult;
-         }
-
-         DyeColor color = (DyeColor)itemStack.get(DataComponents.DYE);
-         if (color != null && color != this.getCollarColor()) {
-            this.setCollarColor(color);
-            itemStack.consume(1, player);
-            return InteractionResult.SUCCESS;
          }
       } else if (!this.level().isClientSide() && itemStack.is(Items.BONE) && !this.isAngry()) {
          itemStack.consume(1, player);
          this.tryToTame(player);
          return InteractionResult.SUCCESS_SERVER;
+      } else {
+         return super.mobInteract(player, hand);
       }
-
-      return super.mobInteract(player, hand);
    }
 
    private void tryToTame(final Player player) {

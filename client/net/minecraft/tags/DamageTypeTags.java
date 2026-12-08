@@ -24,6 +24,7 @@ public interface DamageTypeTags {
    TagKey<DamageType> NO_ANGER = create("no_anger");
    TagKey<DamageType> NO_WOLF_RETALIATION = create("no_wolf_retaliation");
    TagKey<DamageType> NO_IMPACT = create("no_impact");
+   TagKey<DamageType> NO_HURT_SOUND = create("no_hurt_sound");
    TagKey<DamageType> ALWAYS_MOST_SIGNIFICANT_FALL = create("always_most_significant_fall");
    TagKey<DamageType> WITHER_IMMUNE_TO = create("wither_immune_to");
    TagKey<DamageType> SULFUR_CUBE_WITH_BLOCK_IMMUNE_TO = create("sulfur_cube_with_block_immune_to");
@@ -41,6 +42,7 @@ public interface DamageTypeTags {
    TagKey<DamageType> PANIC_CAUSES = create("panic_causes");
    TagKey<DamageType> PANIC_ENVIRONMENTAL_CAUSES = create("panic_environmental_causes");
    TagKey<DamageType> IS_MACE_SMASH = create("mace_smash");
+   TagKey<DamageType> CANNOT_HURT_PERCHING_ENDER_DRAGON = create("cannot_hurt_perching_ender_dragon");
 
    private static TagKey<DamageType> create(final String name) {
       return TagKey.<DamageType>create(Registries.DAMAGE_TYPE, Identifier.withDefaultNamespace(name));

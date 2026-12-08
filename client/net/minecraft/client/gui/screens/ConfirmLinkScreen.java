@@ -42,6 +42,11 @@ public class ConfirmLinkScreen extends ConfirmScreen {
       return Component.translatable(trusted ? "chat.link.confirmTrusted" : "chat.link.confirm");
    }
 
+   public Component getNarrationMessage() {
+      Component narration = super.getNarrationMessage();
+      return (Component)(this.showWarning ? CommonComponents.joinForNarration(narration, WARNING_TEXT) : narration);
+   }
+
    protected void addAdditionalText() {
       if (this.showWarning) {
          this.layout.addChild(new StringWidget(WARNING_TEXT, this.font));

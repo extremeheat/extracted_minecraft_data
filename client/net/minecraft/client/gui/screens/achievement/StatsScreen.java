@@ -1,6 +1,5 @@
 package net.minecraft.client.gui.screens.achievement;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ObjectListIterator;
@@ -12,6 +11,7 @@ import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractSelectionList;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -32,7 +32,6 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.CommonComponents;
@@ -79,7 +78,7 @@ public class StatsScreen extends Screen {
 
    protected void init() {
       Component loadingTitle = PENDING_TEXT;
-      this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width).addTabs(new LoadingTab(this.getFont(), GENERAL_BUTTON, loadingTitle), new LoadingTab(this.getFont(), ITEMS_BUTTON, loadingTitle), new LoadingTab(this.getFont(), MOBS_BUTTON, loadingTitle)).build();
+      this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width).addTab(GENERAL_BUTTON, new LoadingTab(this.getFont(), loadingTitle)).addTab(ITEMS_BUTTON, new LoadingTab(this.getFont(), loadingTitle)).addTab(MOBS_BUTTON, new LoadingTab(this.getFont(), loadingTitle)).build();
       this.addRenderableWidget(this.tabNavigationBar);
       this.layout.addToFooter(Button.builder(CommonComponents.GUI_DONE, (button) -> this.onClose()).width(200).build());
       this.tabNavigationBar.setTabActiveState(0, true);
@@ -100,7 +99,7 @@ public class StatsScreen extends Screen {
             this.removeWidget(this.tabNavigationBar);
          }
 
-         this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width).addTabs(new StatisticsTab(GENERAL_BUTTON, new GeneralStatisticsList(this.minecraft)), new StatisticsTab(ITEMS_BUTTON, new ItemStatisticsList(this.minecraft)), new StatisticsTab(MOBS_BUTTON, new MobsStatisticsList(this.minecraft))).build();
+         this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width).addTab(GENERAL_BUTTON, new StatisticsTab(new GeneralStatisticsList(this.minecraft))).addTab(ITEMS_BUTTON, new StatisticsTab(new ItemStatisticsList(this.minecraft))).addTab(MOBS_BUTTON, new StatisticsTab(new MobsStatisticsList(this.minecraft))).build();
          this.setFocused(this.tabNavigationBar);
          this.addRenderableWidget(this.tabNavigationBar);
          this.setTabActiveStateAndTooltip(1);
@@ -155,13 +154,13 @@ public class StatsScreen extends Screen {
       return this.tabNavigationBar != null && this.tabNavigationBar.keyPressed(event) ? true : super.keyPressed(event);
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int xm, final int ym, final float a) {
-      super.extractRenderState(graphics, xm, ym, a);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight(), 0.0F, 0.0F, this.width, 2, 32, 2);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
+      graphics.blit(GuiPipeline.TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight(), 0.0F, 0.0F, this.width, 2, 32, 2);
    }
 
    protected void extractMenuBackground(final GuiGraphicsExtractor graphics) {
-      graphics.blit(RenderPipelines.GUI_TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
+      graphics.blit(GuiPipeline.TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
       this.extractMenuBackground(graphics, 0, this.layout.getHeaderHeight(), this.width, this.height);
    }
 
@@ -177,9 +176,9 @@ public class StatsScreen extends Screen {
    private class StatisticsTab extends GridLayoutTab {
       protected final AbstractSelectionList<?> list;
 
-      public StatisticsTab(final Component title, final AbstractSelectionList<?> list) {
+      public StatisticsTab(final AbstractSelectionList<?> list) {
          Objects.requireNonNull(StatsScreen.this);
-         super(title);
+         super();
          this.layout.addChild(list, 1, 1);
          this.list = list;
       }
@@ -230,7 +229,7 @@ public class StatsScreen extends Screen {
             return this.stat.format(StatsScreen.this.stats.getValue(this.stat));
          }
 
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             int var10000 = this.getContentYMiddle();
             Objects.requireNonNull(StatsScreen.this.font);
             int y = var10000 - 9 / 2;
@@ -254,8 +253,8 @@ public class StatsScreen extends Screen {
       private static final int SORT_NONE = 0;
       private static final int SORT_DOWN = -1;
       private static final int SORT_UP = 1;
-      protected final List<StatType<Block>> blockColumns;
-      protected final List<StatType<Item>> itemColumns;
+      private static final List<StatType<Block>> BLOCK_COLUMNS;
+      private static final List<StatType<Item>> ITEM_COLUMNS;
       protected final Comparator<ItemRow> itemStatSorter;
       protected @Nullable StatType<?> sortColumn;
       protected int sortOrder;
@@ -264,15 +263,12 @@ public class StatsScreen extends Screen {
          Objects.requireNonNull(StatsScreen.this);
          super(minecraft, StatsScreen.this.width, StatsScreen.this.layout.getContentHeight(), 33, 22);
          this.itemStatSorter = new ItemRowComparator();
-         this.blockColumns = Lists.newArrayList();
-         this.blockColumns.add(Stats.BLOCK_MINED);
-         this.itemColumns = Lists.newArrayList(new StatType[]{Stats.ITEM_BROKEN, Stats.ITEM_CRAFTED, Stats.ITEM_USED, Stats.ITEM_PICKED_UP, Stats.ITEM_DROPPED});
          Set<Item> items = Sets.newIdentityHashSet();
 
          for(Item item : BuiltInRegistries.ITEM) {
             boolean addToList = false;
 
-            for(StatType<Item> type : this.itemColumns) {
+            for(StatType<Item> type : ITEM_COLUMNS) {
                if (type.contains(item) && StatsScreen.this.stats.getValue(type.get(item)) > 0) {
                   addToList = true;
                }
@@ -286,7 +282,7 @@ public class StatsScreen extends Screen {
          for(Block block : BuiltInRegistries.BLOCK) {
             boolean addToList = false;
 
-            for(StatType<Block> type : this.blockColumns) {
+            for(StatType<Block> type : BLOCK_COLUMNS) {
                if (type.contains(block) && StatsScreen.this.stats.getValue(type.get(block)) > 0) {
                   addToList = true;
                }
@@ -320,16 +316,16 @@ public class StatsScreen extends Screen {
       }
 
       private StatType<?> getColumn(final int i) {
-         return i < this.blockColumns.size() ? (StatType)this.blockColumns.get(i) : (StatType)this.itemColumns.get(i - this.blockColumns.size());
+         return i < BLOCK_COLUMNS.size() ? (StatType)BLOCK_COLUMNS.get(i) : (StatType)ITEM_COLUMNS.get(i - BLOCK_COLUMNS.size());
       }
 
       private int getColumnIndex(final StatType<?> column) {
-         int i = this.blockColumns.indexOf(column);
+         int i = BLOCK_COLUMNS.indexOf(column);
          if (i >= 0) {
             return i;
          } else {
-            int j = this.itemColumns.indexOf(column);
-            return j >= 0 ? j + this.blockColumns.size() : -1;
+            int j = ITEM_COLUMNS.indexOf(column);
+            return j >= 0 ? j + BLOCK_COLUMNS.size() : -1;
          }
       }
 
@@ -372,6 +368,11 @@ public class StatsScreen extends Screen {
       protected void extractListSeparators(final GuiGraphicsExtractor graphics) {
       }
 
+      static {
+         BLOCK_COLUMNS = List.of(Stats.BLOCK_MINED);
+         ITEM_COLUMNS = List.of(Stats.ITEM_BROKEN, Stats.ITEM_CRAFTED, Stats.ITEM_USED, Stats.ITEM_PICKED_UP, Stats.ITEM_DROPPED);
+      }
+
       private class ItemRowComparator implements Comparator<ItemRow> {
          private ItemRowComparator() {
             Objects.requireNonNull(ItemStatisticsList.this);
@@ -386,7 +387,7 @@ public class StatsScreen extends Screen {
             if (ItemStatisticsList.this.sortColumn == null) {
                key1 = 0;
                key2 = 0;
-            } else if (ItemStatisticsList.this.blockColumns.contains(ItemStatisticsList.this.sortColumn)) {
+            } else if (StatsScreen.ItemStatisticsList.BLOCK_COLUMNS.contains(ItemStatisticsList.this.sortColumn)) {
                StatType<Block> type = ItemStatisticsList.this.sortColumn;
                int var10000;
                if (item1 instanceof BlockItem) {
@@ -436,17 +437,17 @@ public class StatsScreen extends Screen {
             return this.item;
          }
 
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             this.itemRowWidget.setPosition(this.getContentX(), this.getContentY());
-            this.itemRowWidget.extractRenderState(graphics, mouseX, mouseY, a);
+            this.itemRowWidget.extractRenderState(graphics);
             ItemStatisticsList itemStatsList = ItemStatisticsList.this;
             int index = itemStatsList.children().indexOf(this);
 
-            for(int col = 0; col < itemStatsList.blockColumns.size(); ++col) {
-               Item var11 = this.item;
+            for(int col = 0; col < StatsScreen.ItemStatisticsList.BLOCK_COLUMNS.size(); ++col) {
+               Item var8 = this.item;
                Stat<Block> stat;
-               if (var11 instanceof BlockItem blockItem) {
-                  stat = ((StatType)itemStatsList.blockColumns.get(col)).get(blockItem.getBlock());
+               if (var8 instanceof BlockItem blockItem) {
+                  stat = ((StatType)StatsScreen.ItemStatisticsList.BLOCK_COLUMNS.get(col)).get(blockItem.getBlock());
                } else {
                   stat = null;
                }
@@ -457,12 +458,12 @@ public class StatsScreen extends Screen {
                this.extractStat(graphics, stat, var10003, var10004 - 9 / 2, index % 2 == 0);
             }
 
-            for(int col = 0; col < itemStatsList.itemColumns.size(); ++col) {
-               Stat var10002 = ((StatType)itemStatsList.itemColumns.get(col)).get(this.item);
-               int var13 = this.getContentX() + ItemStatisticsList.this.getColumnX(col + itemStatsList.blockColumns.size());
-               int var14 = this.getContentYMiddle();
+            for(int col = 0; col < StatsScreen.ItemStatisticsList.ITEM_COLUMNS.size(); ++col) {
+               Stat var10002 = ((StatType)StatsScreen.ItemStatisticsList.ITEM_COLUMNS.get(col)).get(this.item);
+               int var10 = this.getContentX() + ItemStatisticsList.this.getColumnX(col + StatsScreen.ItemStatisticsList.BLOCK_COLUMNS.size());
+               int var11 = this.getContentYMiddle();
                Objects.requireNonNull(StatsScreen.this.font);
-               this.extractStat(graphics, var10002, var13, var14 - 9 / 2, index % 2 == 0);
+               this.extractStat(graphics, var10002, var10, var11 - 9 / 2, index % 2 == 0);
             }
 
          }
@@ -486,13 +487,9 @@ public class StatsScreen extends Screen {
                super(ItemStatisticsList.this.minecraft, 1, 1, 18, 18, itemStack.getHoverName(), itemStack, false, true);
             }
 
-            protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)StatsScreen.SLOT_SPRITE, ItemRow.this.getContentX(), ItemRow.this.getContentY(), 18, 18);
-               super.extractWidgetRenderState(graphics, mouseX, mouseY, a);
-            }
-
-            protected void extractTooltip(final GuiGraphicsExtractor graphics, final int x, final int y) {
-               super.extractTooltip(graphics, ItemRow.this.getContentX() + 18, ItemRow.this.getContentY() + 18);
+            protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)StatsScreen.SLOT_SPRITE, ItemRow.this.getContentX(), ItemRow.this.getContentY(), 18, 18);
+               super.extractWidgetRenderState(graphics);
             }
          }
       }
@@ -525,23 +522,23 @@ public class StatsScreen extends Screen {
             this.children.addAll(List.of(this.blockMined, this.itemBroken, this.itemCrafted, this.itemUsed, this.itemPickedUp, this.itemDropped));
          }
 
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             this.blockMined.setPosition(this.getContentX() + ItemStatisticsList.this.getColumnX(0) - 18, this.getContentY() + 1);
-            this.blockMined.extractRenderState(graphics, mouseX, mouseY, a);
+            this.blockMined.extractRenderState(graphics);
             this.itemBroken.setPosition(this.getContentX() + ItemStatisticsList.this.getColumnX(1) - 18, this.getContentY() + 1);
-            this.itemBroken.extractRenderState(graphics, mouseX, mouseY, a);
+            this.itemBroken.extractRenderState(graphics);
             this.itemCrafted.setPosition(this.getContentX() + ItemStatisticsList.this.getColumnX(2) - 18, this.getContentY() + 1);
-            this.itemCrafted.extractRenderState(graphics, mouseX, mouseY, a);
+            this.itemCrafted.extractRenderState(graphics);
             this.itemUsed.setPosition(this.getContentX() + ItemStatisticsList.this.getColumnX(3) - 18, this.getContentY() + 1);
-            this.itemUsed.extractRenderState(graphics, mouseX, mouseY, a);
+            this.itemUsed.extractRenderState(graphics);
             this.itemPickedUp.setPosition(this.getContentX() + ItemStatisticsList.this.getColumnX(4) - 18, this.getContentY() + 1);
-            this.itemPickedUp.extractRenderState(graphics, mouseX, mouseY, a);
+            this.itemPickedUp.extractRenderState(graphics);
             this.itemDropped.setPosition(this.getContentX() + ItemStatisticsList.this.getColumnX(5) - 18, this.getContentY() + 1);
-            this.itemDropped.extractRenderState(graphics, mouseX, mouseY, a);
+            this.itemDropped.extractRenderState(graphics);
             if (ItemStatisticsList.this.sortColumn != null) {
                int offset = ItemStatisticsList.this.getColumnX(ItemStatisticsList.this.getColumnIndex(ItemStatisticsList.this.sortColumn)) - 36;
                Identifier sprite = ItemStatisticsList.this.sortOrder == 1 ? StatsScreen.SORT_UP_SPRITE : StatsScreen.SORT_DOWN_SPRITE;
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)sprite, this.getContentX() + offset, this.getContentY() + 1, 18, 18);
+               graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)sprite, this.getContentX() + offset, this.getContentY() + 1, 18, 18);
             }
 
          }
@@ -564,10 +561,9 @@ public class StatsScreen extends Screen {
                this.setTooltip(Tooltip.create(this.getMessage()));
             }
 
-            public void extractContents(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-               Identifier background = this.sprites.get(this.isActive(), this.isHoveredOrFocused());
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, background, this.getX(), this.getY(), this.width, this.height);
-               graphics.blitSprite(RenderPipelines.GUI_TEXTURED, this.sprite, this.getX(), this.getY(), this.width, this.height);
+            public void extractContents(final GuiGraphicsExtractor graphics) {
+               graphics.blitSprite(GuiPipeline.TEXTURED, this.sprites.get(this.isActive(), this.isHighlighted()), this.getX(), this.getY(), this.width, this.height);
+               graphics.blitSprite(GuiPipeline.TEXTURED, this.sprite, this.getX(), this.getY(), this.width, this.height);
             }
          }
       }
@@ -630,18 +626,18 @@ public class StatsScreen extends Screen {
 
          }
 
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             graphics.text(StatsScreen.this.font, (Component)this.mobName, this.getContentX() + 2, this.getContentY() + 1, -1);
             Font var10001 = StatsScreen.this.font;
             Component var10002 = this.kills;
             int var10003 = this.getContentX() + 2 + 10;
-            int var10004 = this.getContentY() + 1;
+            int var10004 = this.getContentY() + 2;
             Objects.requireNonNull(StatsScreen.this.font);
             graphics.text(var10001, var10002, var10003, var10004 + 9, this.hasKills ? -4539718 : -8355712);
             var10001 = StatsScreen.this.font;
             var10002 = this.killedBy;
             var10003 = this.getContentX() + 2 + 10;
-            var10004 = this.getContentY() + 1;
+            var10004 = this.getContentY() + 2;
             Objects.requireNonNull(StatsScreen.this.font);
             graphics.text(var10001, var10002, var10003, var10004 + 9 * 2, this.wasKilledBy ? -4539718 : -8355712);
          }

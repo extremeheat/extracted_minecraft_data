@@ -5,12 +5,10 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.IntFunction;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -20,15 +18,12 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.ByIdMap;
 import net.minecraft.util.ExtraCodecs;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
@@ -83,12 +78,34 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
 
                   if (itemInHand.isStackable()) {
                      itemInHand.consume(transformData.consumeOnUse ? 1 : 0, player);
-                  } else if (player != null) {
-                     itemInHand.hurtAndBreak(transformData.itemDamagePerUse, player, (EquipmentSlot)context.getHand().asEquipmentSlot());
+                  } else if (level instanceof ServerLevel) {
+                     ServerLevel serverLevel = (ServerLevel)level;
+                     int var10001 = transformData.itemDamagePerUse;
+                     ServerPlayer var10003;
+                     if (player instanceof ServerPlayer) {
+                        ServerPlayer p = (ServerPlayer)player;
+                        var10003 = p;
+                     } else {
+                        var10003 = null;
+                     }
+
+                     itemInHand.hurtAndBreak(var10001, serverLevel, var10003, (brokenItem) -> {
+                        if (player != null) {
+                           player.onEquippedItemBroken(brokenItem, context.getHand().asEquipmentSlot());
+                        }
+
+                     });
                   }
 
-                  level.setBlock(pos, updatedShape, 11);
-                  level.playSound(player, (BlockPos)pos, transformData.sound.value(), SoundSource.BLOCKS, 1.0F, 1.0F);
+                  if (!level.isClientSide()) {
+                     level.setBlock(pos, updatedShape, 11);
+                  }
+
+                  Holder<SoundEvent> sound = (Holder)transformData.sound.orElse((Object)null);
+                  if (sound != null) {
+                     level.playSound(player, (BlockPos)pos, sound.value(), SoundSource.BLOCKS);
+                  }
+
                   transformData.particle.send(level, player, pos);
                   level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(player, updatedShape));
                   if (transformData.transformType == BlockTransformer.TransformType.COPPER_CHEST && oldBlockState.getBlock() instanceof CopperChestBlock && oldBlockState.getValue(ChestBlock.TYPE) != ChestType.SINGLE) {
@@ -108,7 +125,7 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
 
    private static boolean playerHasBlockingItemUseIntent(final UseOnContext context) {
       Player player = context.getPlayer();
-      return context.getHand().equals(InteractionHand.MAIN_HAND) && player.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS) && !player.isSecondaryUseActive();
+      return player != null && context.getHand().equals(InteractionHand.MAIN_HAND) && player.getOffhandItem().has(DataComponents.BLOCKS_ATTACKS) && !player.isSecondaryUseActive();
    }
 
    static {
@@ -117,8 +134,8 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
       STREAM_CODEC = ByteBufCodecs.holderRegistry(Registries.BLOCK_TRANSFORMER);
    }
 
-   public static record BlockTransformData(Holder<BlockStateProvider> blockStateProvider, Holder<SoundEvent> sound, TransformParticle particle, List<Direction> disallowedFaces, Optional<ResourceKey<LootTable>> loot, DropStrategy dropStrategy, boolean updateFromNeighbors, TransformType transformType, boolean consumeOnUse, int itemDamagePerUse) {
-      public static final Codec<BlockTransformData> CODEC = RecordCodecBuilder.create((i) -> i.group(BlockStateProvider.CODEC.fieldOf("block_state_provider").forGetter(BlockTransformData::blockStateProvider), SoundEvent.CODEC.optionalFieldOf("sound", BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.EMPTY)).forGetter(BlockTransformData::sound), BlockTransformer.TransformParticle.CODEC.optionalFieldOf("particle", BlockTransformer.TransformParticle.NONE).forGetter(BlockTransformData::particle), Direction.CODEC.listOf().optionalFieldOf("disallowed_faces", List.of()).forGetter(BlockTransformData::disallowedFaces), LootTable.KEY_CODEC.optionalFieldOf("loot").forGetter(BlockTransformData::loot), BlockTransformer.DropStrategy.CODEC.optionalFieldOf("drop_strategy", BlockTransformer.DropStrategy.FROM_MIDDLE).forGetter(BlockTransformData::dropStrategy), Codec.BOOL.optionalFieldOf("update_from_neighbors", true).forGetter(BlockTransformData::updateFromNeighbors), BlockTransformer.TransformType.CODEC.optionalFieldOf("transform_type", BlockTransformer.TransformType.SINGLE_BLOCK).forGetter(BlockTransformData::transformType), Codec.BOOL.optionalFieldOf("consume_on_use", true).forGetter(BlockTransformData::consumeOnUse), ExtraCodecs.NON_NEGATIVE_INT.optionalFieldOf("item_damage_per_use", 0).forGetter(BlockTransformData::itemDamagePerUse)).apply(i, BlockTransformData::new));
+   public static record BlockTransformData(Holder<BlockStateProvider> blockStateProvider, Optional<Holder<SoundEvent>> sound, TransformParticle particle, List<Direction> disallowedFaces, Optional<ResourceKey<LootTable>> loot, DropStrategy dropStrategy, boolean updateFromNeighbors, TransformType transformType, boolean consumeOnUse, int itemDamagePerUse) {
+      public static final Codec<BlockTransformData> CODEC = RecordCodecBuilder.create((i) -> i.group(BlockStateProvider.CODEC.fieldOf("block_state_provider").forGetter(BlockTransformData::blockStateProvider), SoundEvent.CODEC.optionalFieldOf("sound").forGetter(BlockTransformData::sound), BlockTransformer.TransformParticle.CODEC.optionalFieldOf("particle", BlockTransformer.TransformParticle.NONE).forGetter(BlockTransformData::particle), Direction.CODEC.listOf().optionalFieldOf("disallowed_faces", List.of()).forGetter(BlockTransformData::disallowedFaces), LootTable.KEY_CODEC.optionalFieldOf("loot").forGetter(BlockTransformData::loot), BlockTransformer.DropStrategy.CODEC.optionalFieldOf("drop_strategy", BlockTransformer.DropStrategy.FROM_MIDDLE).forGetter(BlockTransformData::dropStrategy), Codec.BOOL.optionalFieldOf("update_from_neighbors", true).forGetter(BlockTransformData::updateFromNeighbors), BlockTransformer.TransformType.CODEC.optionalFieldOf("transform_type", BlockTransformer.TransformType.SINGLE_BLOCK).forGetter(BlockTransformData::transformType), Codec.BOOL.optionalFieldOf("consume_on_use", true).forGetter(BlockTransformData::consumeOnUse), ExtraCodecs.NON_NEGATIVE_INT.optionalFieldOf("item_damage_per_use", 0).forGetter(BlockTransformData::itemDamagePerUse)).apply(i, BlockTransformData::new));
       public static final StreamCodec<RegistryFriendlyByteBuf, BlockTransformData> STREAM_CODEC;
 
       public BlockTransformData {
@@ -138,12 +155,12 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
       }
 
       static {
-         STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.fromCodecWithRegistries(BlockStateProvider.CODEC), BlockTransformData::blockStateProvider, SoundEvent.STREAM_CODEC, BlockTransformData::sound, BlockTransformer.TransformParticle.STREAM_CODEC, BlockTransformData::particle, Direction.STREAM_CODEC.apply(ByteBufCodecs.list()), BlockTransformData::disallowedFaces, ResourceKey.streamCodec(Registries.LOOT_TABLE).apply(ByteBufCodecs::optional), BlockTransformData::loot, BlockTransformer.DropStrategy.STREAM_CODEC, BlockTransformData::dropStrategy, ByteBufCodecs.BOOL, BlockTransformData::updateFromNeighbors, BlockTransformer.TransformType.STREAM_CODEC, BlockTransformData::transformType, ByteBufCodecs.BOOL, BlockTransformData::consumeOnUse, ByteBufCodecs.VAR_INT, BlockTransformData::itemDamagePerUse, BlockTransformData::new);
+         STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.fromCodecWithRegistries(BlockStateProvider.CODEC), BlockTransformData::blockStateProvider, SoundEvent.STREAM_CODEC.apply(ByteBufCodecs::optional), BlockTransformData::sound, BlockTransformer.TransformParticle.STREAM_CODEC, BlockTransformData::particle, Direction.STREAM_CODEC.apply(ByteBufCodecs.list()), BlockTransformData::disallowedFaces, ResourceKey.streamCodec(Registries.LOOT_TABLE).apply(ByteBufCodecs::optional), BlockTransformData::loot, BlockTransformer.DropStrategy.STREAM_CODEC, BlockTransformData::dropStrategy, ByteBufCodecs.BOOL, BlockTransformData::updateFromNeighbors, BlockTransformer.TransformType.STREAM_CODEC, BlockTransformData::transformType, ByteBufCodecs.BOOL, BlockTransformData::consumeOnUse, ByteBufCodecs.VAR_INT, BlockTransformData::itemDamagePerUse, BlockTransformData::new);
       }
 
       public static class Builder {
          private final Holder<BlockStateProvider> targetStateProvider;
-         private Holder<SoundEvent> sound;
+         private Optional<Holder<SoundEvent>> sound = Optional.empty();
          private TransformParticle particle;
          private List<Direction> disallowedFaces;
          private Optional<ResourceKey<LootTable>> loot;
@@ -155,7 +172,6 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
 
          private Builder(final Holder<BlockStateProvider> targetStateProvider) {
             super();
-            this.sound = BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.EMPTY);
             this.particle = BlockTransformer.TransformParticle.NONE;
             this.disallowedFaces = List.of();
             this.loot = Optional.empty();
@@ -168,7 +184,7 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
          }
 
          public Builder sound(final Holder<SoundEvent> sound) {
-            this.sound = sound;
+            this.sound = Optional.of(sound);
             return this;
          }
 
@@ -228,8 +244,7 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
       private final String name;
       private final @LevelEvent.Value int levelEvent;
       public static final Codec<TransformParticle> CODEC = StringRepresentable.<TransformParticle>fromValues(TransformParticle::values);
-      private static final IntFunction<TransformParticle> BY_ID = ByIdMap.<TransformParticle>continuous(TransformParticle::getId, values(), ByIdMap.OutOfBoundsStrategy.ZERO);
-      public static final StreamCodec<ByteBuf, TransformParticle> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, TransformParticle::getId);
+      public static final StreamCodec<ByteBuf, TransformParticle> STREAM_CODEC = ByteBufCodecs.enumCodec(TransformParticle.class, TransformParticle::getId);
 
       private TransformParticle(final @LevelEvent.Value int id, final String name, final int levelEvent) {
          this.id = id;
@@ -270,8 +285,7 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
       private final String name;
       private final ResourcePopper resourcePopper;
       public static final Codec<DropStrategy> CODEC = StringRepresentable.<DropStrategy>fromValues(DropStrategy::values);
-      private static final IntFunction<DropStrategy> BY_ID = ByIdMap.<DropStrategy>continuous(DropStrategy::getId, values(), ByIdMap.OutOfBoundsStrategy.ZERO);
-      public static final StreamCodec<ByteBuf, DropStrategy> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, DropStrategy::getId);
+      public static final StreamCodec<ByteBuf, DropStrategy> STREAM_CODEC = ByteBufCodecs.enumCodec(DropStrategy.class, DropStrategy::getId);
 
       private DropStrategy(final int id, final String name, final ResourcePopper resourcePopper) {
          this.id = id;
@@ -312,8 +326,7 @@ public record BlockTransformer(List<BlockTransformData> transforms) {
       private final int id;
       private final String name;
       public static final Codec<TransformType> CODEC = StringRepresentable.<TransformType>fromValues(TransformType::values);
-      private static final IntFunction<TransformType> BY_ID = ByIdMap.<TransformType>continuous(TransformType::getId, values(), ByIdMap.OutOfBoundsStrategy.ZERO);
-      public static final StreamCodec<ByteBuf, TransformType> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, TransformType::getId);
+      public static final StreamCodec<ByteBuf, TransformType> STREAM_CODEC = ByteBufCodecs.enumCodec(TransformType.class, TransformType::getId);
 
       private TransformType(final int id, final String name) {
          this.id = id;

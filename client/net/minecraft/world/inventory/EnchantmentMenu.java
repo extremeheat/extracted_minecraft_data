@@ -6,9 +6,9 @@ import java.util.Optional;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.IdMap;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,8 +16,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.EnchantmentTags;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.RandomSource;
-import net.minecraft.util.Util;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
@@ -63,7 +63,7 @@ public class EnchantmentMenu extends AbstractContainerMenu {
       this.enchantClue = new int[]{-1, -1, -1};
       this.levelClue = new int[]{-1, -1, -1};
       this.access = access;
-      this.addSlot(new Slot(this.enchantSlots, 0, 15, 47) {
+      this.addSlot(new Slot(this.enchantSlots, 0, 15, 47, Slot.Section.INPUT) {
          {
             Objects.requireNonNull(EnchantmentMenu.this);
          }
@@ -72,7 +72,7 @@ public class EnchantmentMenu extends AbstractContainerMenu {
             return 1;
          }
       });
-      this.addSlot(new Slot(this.enchantSlots, 1, 35, 47) {
+      this.addSlot(new Slot(this.enchantSlots, 1, 35, 47, Slot.Section.INPUT) {
          {
             Objects.requireNonNull(EnchantmentMenu.this);
          }
@@ -193,12 +193,12 @@ public class EnchantmentMenu extends AbstractContainerMenu {
          }
       } else {
          String var10000 = player.getPlainTextName();
-         Util.logAndPauseIfInIde(var10000 + " pressed invalid button id: " + buttonId);
+         DevUtil.logAndPauseIfInIde(var10000 + " pressed invalid button id: " + buttonId);
          return false;
       }
    }
 
-   private List<EnchantmentInstance> getEnchantmentList(final RegistryAccess access, final ItemStack itemStack, final int slot, final int enchantmentCost) {
+   private List<EnchantmentInstance> getEnchantmentList(final HolderGetter.Provider access, final ItemStack itemStack, final int slot, final int enchantmentCost) {
       this.random.setSeed((long)(this.enchantmentSeed.get() + slot));
       Optional<HolderSet.Named<Enchantment>> tag = access.lookupOrThrow(Registries.ENCHANTMENT).get(EnchantmentTags.IN_ENCHANTING_TABLE);
       if (tag.isEmpty()) {

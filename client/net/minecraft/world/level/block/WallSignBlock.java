@@ -26,7 +26,7 @@ public class WallSignBlock extends SignBlock implements PlainSignBlock {
    private static final Map<Direction, VoxelShape> SHAPES;
 
    public WallSignBlock(final WoodType type, final BlockBehaviour.Properties properties) {
-      super(type, properties.sound(type.soundType()));
+      super(type, properties.sound(type.blockSoundSet()));
       this.registerDefaultState((BlockState)((BlockState)((BlockState)this.stateDefinition.any()).setValue(FACING, Direction.NORTH)).setValue(WATERLOGGED, false));
    }
 
@@ -40,7 +40,7 @@ public class WallSignBlock extends SignBlock implements PlainSignBlock {
 
    public @Nullable BlockState getStateForPlacement(final BlockPlaceContext context) {
       BlockState state = this.defaultBlockState();
-      FluidState replacedFluidState = context.getLevel().getFluidState(context.getClickedPos());
+      FluidState replacedFluidState = context.getClickedFluidState();
       LevelReader level = context.getLevel();
       BlockPos pos = context.getClickedPos();
       Direction[] directions = context.getNearestLookingDirections();
@@ -50,7 +50,7 @@ public class WallSignBlock extends SignBlock implements PlainSignBlock {
             Direction facing = direction.getOpposite();
             state = (BlockState)state.setValue(FACING, facing);
             if (state.canSurvive(level, pos)) {
-               return (BlockState)state.setValue(WATERLOGGED, replacedFluidState.is(Fluids.WATER));
+               return (BlockState)state.setValue(WATERLOGGED, replacedFluidState.isSourceOfType(Fluids.WATER));
             }
          }
       }

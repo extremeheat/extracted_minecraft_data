@@ -1,7 +1,6 @@
 package net.minecraft.world.level.chunk.storage;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Maps;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -18,6 +17,7 @@ import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
@@ -28,12 +28,13 @@ import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import net.minecraft.SharedConstants;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.RegistryOps;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.LevelHeightAccessor;
@@ -50,14 +51,14 @@ public class SectionStorage<R, P> implements AutoCloseable {
    private final Function<R, P> packer;
    private final BiFunction<P, Runnable, R> unpacker;
    private final Function<Runnable, R> factory;
-   private final RegistryAccess registryAccess;
+   private final HolderGetter.Provider registryAccess;
    private final ChunkIOErrorReporter errorReporter;
    protected final LevelHeightAccessor levelHeightAccessor;
    private final LongSet loadedChunks = new LongOpenHashSet();
    private final Long2ObjectMap<CompletableFuture<Optional<PackedChunk<P>>>> pendingLoads = new Long2ObjectOpenHashMap();
    private final Object loadLock = new Object();
 
-   public SectionStorage(final SimpleRegionStorage simpleRegionStorage, final Codec<P> codec, final Function<R, P> packer, final BiFunction<P, Runnable, R> unpacker, final Function<Runnable, R> factory, final RegistryAccess registryAccess, final ChunkIOErrorReporter errorReporter, final LevelHeightAccessor levelHeightAccessor) {
+   public SectionStorage(final SimpleRegionStorage simpleRegionStorage, final Codec<P> codec, final Function<R, P> packer, final BiFunction<P, Runnable, R> unpacker, final Function<Runnable, R> factory, final HolderGetter.Provider registryAccess, final ChunkIOErrorReporter errorReporter, final LevelHeightAccessor levelHeightAccessor) {
       super();
       this.simpleRegionStorage = simpleRegionStorage;
       this.codec = codec;
@@ -126,7 +127,7 @@ public class SectionStorage<R, P> implements AutoCloseable {
             this.unpackChunk(SectionPos.of(sectionPos).chunk());
             r = this.get(sectionPos);
             if (r == null) {
-               throw (IllegalStateException)Util.pauseInIde(new IllegalStateException());
+               throw (IllegalStateException)DevUtil.pauseInIde(new IllegalStateException());
             } else {
                return r;
             }
@@ -141,7 +142,7 @@ public class SectionStorage<R, P> implements AutoCloseable {
 
    protected R getOrCreate(final long sectionPos) {
       if (this.outsideStoredRange(sectionPos)) {
-         throw (IllegalArgumentException)Util.pauseInIde(new IllegalArgumentException("sectionPos out of bounds"));
+         throw (IllegalArgumentException)DevUtil.pauseInIde(new IllegalArgumentException("sectionPos out of bounds"));
       } else {
          Optional<R> r = this.getOrLoad(sectionPos);
          if (r.isPresent()) {
@@ -154,10 +155,10 @@ public class SectionStorage<R, P> implements AutoCloseable {
       }
    }
 
-   public CompletableFuture<?> prefetch(final ChunkPos chunkPos) {
+   public @Nullable CompletableFuture<?> prefetch(final int x, final int z) {
       synchronized(this.loadLock) {
-         long chunkKey = chunkPos.pack();
-         return this.loadedChunks.contains(chunkKey) ? CompletableFuture.completedFuture((Object)null) : (CompletableFuture)this.pendingLoads.computeIfAbsent(chunkKey, (k) -> this.tryRead(chunkPos));
+         long chunkKey = ChunkPos.pack(x, z);
+         return this.loadedChunks.contains(chunkKey) ? null : (CompletableFuture)this.pendingLoads.computeIfAbsent(chunkKey, (var3) -> this.tryRead(new ChunkPos(x, z)));
       }
    }
 
@@ -179,7 +180,7 @@ public class SectionStorage<R, P> implements AutoCloseable {
    }
 
    private CompletableFuture<Optional<PackedChunk<P>>> tryRead(final ChunkPos chunkPos) {
-      RegistryOps<Tag> registryOps = this.registryAccess.createSerializationContext(NbtOps.INSTANCE);
+      RegistryOps<Tag> registryOps = this.registryAccess.<Tag>createSerializationContext(NbtOps.INSTANCE);
       return this.simpleRegionStorage.read(chunkPos).thenApplyAsync((result) -> result.map((tag) -> SectionStorage.PackedChunk.parse(this.codec, registryOps, tag, this.simpleRegionStorage, this.levelHeightAccessor)), Util.backgroundExecutor().forName("parseSection")).exceptionally((throwable) -> {
          if (throwable instanceof CompletionException) {
             throwable = throwable.getCause();
@@ -208,7 +209,7 @@ public class SectionStorage<R, P> implements AutoCloseable {
             Optional<R> section = Optional.ofNullable(packedChunk.sectionsByY.get(sectionY)).map((packed) -> this.unpacker.apply(packed, (Runnable)() -> this.setDirty(key)));
             this.storage.put(key, section);
             section.ifPresent((s) -> {
-               this.onSectionLoad(key);
+               this.onSectionLoad(s, key);
                if (versionChanged) {
                   this.setDirty(key);
                }
@@ -220,7 +221,7 @@ public class SectionStorage<R, P> implements AutoCloseable {
    }
 
    private void writeChunk(final ChunkPos chunkPos) {
-      RegistryOps<Tag> registryOps = this.registryAccess.createSerializationContext(NbtOps.INSTANCE);
+      RegistryOps<Tag> registryOps = this.registryAccess.<Tag>createSerializationContext(NbtOps.INSTANCE);
       Dynamic<Tag> tag = this.<Tag>writeChunk(chunkPos, registryOps);
       Tag value = (Tag)tag.getValue();
       if (value instanceof CompoundTag compoundTag) {
@@ -235,7 +236,7 @@ public class SectionStorage<R, P> implements AutoCloseable {
    }
 
    private <T> Dynamic<T> writeChunk(final ChunkPos chunkPos, final DynamicOps<T> ops) {
-      Map<T, T> sections = Maps.newHashMap();
+      Map<T, T> sections = new HashMap();
 
       for(int sectionY = this.levelHeightAccessor.getMinSectionY(); sectionY <= this.levelHeightAccessor.getMaxSectionY(); ++sectionY) {
          long key = getKey(chunkPos, sectionY);
@@ -256,7 +257,7 @@ public class SectionStorage<R, P> implements AutoCloseable {
       return SectionPos.asLong(chunkPos.x(), sectionY, chunkPos.z());
    }
 
-   protected void onSectionLoad(final long sectionPos) {
+   protected void onSectionLoad(final R r, final long sectionPos) {
    }
 
    protected void setDirty(final long sectionPos) {

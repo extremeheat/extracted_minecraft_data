@@ -33,7 +33,7 @@ import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.CrashReportDetail;
 import net.minecraft.ReportedException;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
 import net.minecraft.client.resources.metadata.animation.AnimationFrame;
 import net.minecraft.client.resources.metadata.animation.AnimationMetadataSection;
 import net.minecraft.client.resources.metadata.animation.FrameSize;
@@ -242,7 +242,7 @@ public class SpriteContents implements AutoCloseable, Stitcher.Entry {
    }
 
    public void uploadFirstFrame(final GpuTexture destination, final int level) {
-      RenderSystem.getDevice().createCommandEncoder().writeToTexture(destination, this.byMipLevel[level], level, 0, 0, 0);
+      this.byMipLevel[level].writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), destination, level, 0, 0, 0);
    }
 
    private static record FrameInfo(int index, int time) {
@@ -358,11 +358,11 @@ public class SpriteContents implements AutoCloseable, Stitcher.Entry {
          int frameProgressAsInt = (int)(frameProgress * 1000.0F);
          if (this.animationInfo.interpolateFrames) {
             int newFrame = ((FrameInfo)frames.get((this.frame + 1) % frames.size())).index;
-            renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.ANIMATE_SPRITE_INTERPOLATE));
+            renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.ANIMATE_SPRITE_INTERPOLATE, renderPass.activeSubpass()));
             renderPass.setUniform("CurrentSprite", (GpuTextureView)this.frameTexturesByIndex.get(oldFrame), sampler);
             renderPass.setUniform("NextSprite", (GpuTextureView)this.frameTexturesByIndex.get(newFrame), sampler);
          } else if (this.isDirty) {
-            renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.ANIMATE_SPRITE_BLIT));
+            renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.ANIMATE_SPRITE_BLIT, renderPass.activeSubpass()));
             renderPass.setUniform("Sprite", (GpuTextureView)this.frameTexturesByIndex.get(oldFrame), sampler);
          }
 

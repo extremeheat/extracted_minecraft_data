@@ -1,6 +1,5 @@
 package com.mojang.realmsclient.gui.screens;
 
-import com.google.common.collect.Lists;
 import com.google.common.util.concurrent.RateLimiter;
 import com.mojang.realmsclient.RealmsMainScreen;
 import com.mojang.realmsclient.Unit;
@@ -43,6 +42,7 @@ public class RealmsUploadScreen extends RealmsScreen implements RealmsWorldUploa
    private static final int BAR_BORDER = 1;
    private static final String[] DOTS = new String[]{"", ".", ". .", ". . ."};
    private static final Component VERIFYING_TEXT = Component.translatable("mco.upload.verifying");
+   private static final Component PROCESSING_TEXT = Component.translatable("mco.upload.processing");
    private final RealmsResetWorldScreen lastScreen;
    private final LevelSummary selectedLevel;
    private final @Nullable RealmCreationTask realmCreationTask;
@@ -57,6 +57,7 @@ public class RealmsUploadScreen extends RealmsScreen implements RealmsWorldUploa
    private volatile boolean cancelled;
    private volatile boolean uploadFinished;
    private volatile boolean showDots = true;
+   private volatile boolean showUploadProgress = true;
    private volatile boolean uploadStarted;
    private @Nullable Button backButton;
    private @Nullable Button cancelButton;
@@ -76,7 +77,7 @@ public class RealmsUploadScreen extends RealmsScreen implements RealmsWorldUploa
 
    public void init() {
       this.backButton = (Button)this.layout.addToFooter(Button.builder(CommonComponents.GUI_BACK, (button) -> this.onBack()).build());
-      this.backButton.visible = false;
+      this.backButton.setVisible(false);
       this.cancelButton = (Button)this.layout.addToFooter(Button.builder(CommonComponents.GUI_CANCEL, (button) -> this.onCancel()).build());
       if (!this.uploadStarted) {
          if (this.lastScreen.slot == -1) {
@@ -139,9 +140,9 @@ public class RealmsUploadScreen extends RealmsScreen implements RealmsWorldUploa
       }
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int xm, final int ym, final float a) {
-      super.extractRenderState(graphics, xm, ym, a);
-      if (!this.uploadFinished && this.uploadStatus.uploadStarted() && this.uploadStatus.uploadCompleted() && this.cancelButton != null) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
+      if (this.showUploadProgress && !this.uploadFinished && this.uploadStatus.uploadStarted() && this.uploadStatus.uploadCompleted() && this.cancelButton != null) {
          this.status = VERIFYING_TEXT;
          this.cancelButton.active = false;
       }
@@ -151,7 +152,7 @@ public class RealmsUploadScreen extends RealmsScreen implements RealmsWorldUploa
          graphics.text(this.font, (String)DOTS[this.tickCount / 10 % DOTS.length], this.width / 2 + this.font.width((FormattedText)this.status) / 2 + 5, 50, -1);
       }
 
-      if (this.uploadStatus.uploadStarted() && !this.cancelled) {
+      if (this.showUploadProgress && this.uploadStatus.uploadStarted() && !this.cancelled) {
          this.extractProgressBar(graphics);
          this.extractUploadSpeed(graphics);
       }
@@ -201,7 +202,7 @@ public class RealmsUploadScreen extends RealmsScreen implements RealmsWorldUploa
    }
 
    private Component createProgressNarrationMessage() {
-      List<Component> elements = Lists.newArrayList();
+      List<Component> elements = new ArrayList();
       elements.add(this.status);
       if (this.progress != null) {
          elements.add(Component.translatable("mco.upload.percent", this.progress));
@@ -250,11 +251,11 @@ public class RealmsUploadScreen extends RealmsScreen implements RealmsWorldUploa
             this.uploadFinished = true;
             this.showDots = false;
             if (this.backButton != null) {
-               this.backButton.visible = true;
+               this.backButton.setVisible(true);
             }
 
             if (this.cancelButton != null) {
-               this.cancelButton.visible = false;
+               this.cancelButton.setVisible(false);
             }
 
             this.currentUpload.set((Object)null);
@@ -272,6 +273,31 @@ public class RealmsUploadScreen extends RealmsScreen implements RealmsWorldUploa
    }
 
    public void setUploading() {
-      this.status = Component.translatable("mco.upload.uploading", this.selectedLevel.getLevelName());
+      this.minecraft.execute(() -> {
+         this.showUploadProgress = true;
+         this.status = Component.translatable("mco.upload.uploading", this.selectedLevel.getLevelName());
+      });
+   }
+
+   public void setCommitting() {
+      this.setPostUploadStatus(VERIFYING_TEXT);
+   }
+
+   public void setProcessing() {
+      this.setPostUploadStatus(PROCESSING_TEXT);
+   }
+
+   private void setPostUploadStatus(final Component status) {
+      this.minecraft.execute(() -> {
+         if (!this.uploadFinished) {
+            this.showUploadProgress = false;
+            this.progress = null;
+            this.status = status;
+            if (this.cancelButton != null && !this.cancelled) {
+               this.cancelButton.active = true;
+            }
+         }
+
+      });
    }
 }

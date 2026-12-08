@@ -22,6 +22,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.warden.WardenSpawnTracker;
@@ -103,14 +105,35 @@ public class SculkShriekerBlockEntity extends BlockEntity implements GameEventLi
          }
 
          if (sourceEntity instanceof ItemEntity item) {
-            Entity var9 = item.getOwner();
-            if (var9 instanceof ServerPlayer player) {
+            Entity var11 = item.getOwner();
+            if (var11 instanceof ServerPlayer player) {
                return player;
             }
          }
 
-         return null;
+         Entity player = getLastDamagingEntity(sourceEntity);
+         if (player instanceof ServerPlayer player) {
+            return player;
+         } else {
+            return null;
+         }
       }
+   }
+
+   public static @Nullable Entity getLastDamagingEntity(final @Nullable Entity sourceEntity) {
+      if (sourceEntity instanceof BlockAttachedEntity entity) {
+         if (entity.getLastDamageSource() != null) {
+            return entity.getLastDamageSource().getEntity();
+         }
+      }
+
+      if (sourceEntity instanceof ArmorStand armorStand) {
+         if (armorStand.getLastDamageSource() != null) {
+            return armorStand.getLastDamageSource().getEntity();
+         }
+      }
+
+      return sourceEntity;
    }
 
    public void tryShriek(final ServerLevel level, final @Nullable ServerPlayer player) {

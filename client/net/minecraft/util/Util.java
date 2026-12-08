@@ -4,21 +4,18 @@ import com.google.common.base.Ticker;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Iterators;
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.escape.Escaper;
 import com.google.common.escape.Escapers;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.mojang.datafixers.DSL;
 import com.mojang.datafixers.DataFixUtils;
-import com.mojang.datafixers.Typed;
 import com.mojang.datafixers.types.Type;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.jtracy.TracyClient;
 import com.mojang.jtracy.Zone;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.DataResult;
-import com.mojang.serialization.Dynamic;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -39,11 +36,11 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.spi.FileSystemProvider;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -76,7 +73,6 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
-import java.util.function.UnaryOperator;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -117,7 +113,6 @@ public class Util {
    public static final UUID NIL_UUID;
    public static final FileSystemProvider ZIP_FILE_SYSTEM_PROVIDER;
    public static final Escaper CONTROL_CHARACTER_ESCAPER;
-   private static Consumer<String> thePauser;
 
    public Util() {
       super();
@@ -128,7 +123,7 @@ public class Util {
    }
 
    public static <T> Collector<T, ?, List<T>> toMutableList() {
-      return Collectors.toCollection(Lists::newArrayList);
+      return Collectors.toCollection(ArrayList::new);
    }
 
    public static <T extends Comparable<T>> String getPropertyName(final Property<T> key, final Object value) {
@@ -206,7 +201,7 @@ public class Util {
    }
 
    public static int maxAllowedExecutorThreads() {
-      return Mth.clamp(Runtime.getRuntime().availableProcessors() - 1, 1, getMaxThreads());
+      return Math.clamp((long)(Runtime.getRuntime().availableProcessors() - 1), 1, getMaxThreads());
    }
 
    private static int getMaxThreads() {
@@ -268,7 +263,7 @@ public class Util {
    }
 
    private static void onThreadException(final Thread thread, Throwable throwable) {
-      pauseInIde(throwable);
+      DevUtil.pauseInIde(throwable);
       if (throwable instanceof CompletionException) {
          throwable = throwable.getCause();
       }
@@ -297,7 +292,7 @@ public class Util {
          dataType = DataFixers.getDataFixer().getSchema(DataFixUtils.makeKey(SharedConstants.getCurrentVersion().dataVersion().version())).getChoiceType(reference, name);
       } catch (IllegalArgumentException e) {
          LOGGER.error("No data fixer registered for {}", name);
-         if (SharedConstants.IS_RUNNING_IN_IDE) {
+         if (DevUtil.IS_RUNNING_IN_IDE) {
             throw e;
          }
       }
@@ -306,13 +301,13 @@ public class Util {
    }
 
    public static void runNamed(final Runnable runnable, final String name) {
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
+      if (DevUtil.IS_RUNNING_IN_IDE) {
          Thread thread = Thread.currentThread();
          String oldName = thread.getName();
          thread.setName(name);
 
          try {
-            Zone ignored = TracyClient.beginZone(name, SharedConstants.IS_RUNNING_IN_IDE);
+            Zone ignored = TracyClient.beginZone(name, DevUtil.IS_RUNNING_IN_IDE);
 
             try {
                runnable.run();
@@ -335,7 +330,7 @@ public class Util {
             thread.setName(oldName);
          }
       } else {
-         Zone ignored = TracyClient.beginZone(name, SharedConstants.IS_RUNNING_IN_IDE);
+         Zone ignored = TracyClient.beginZone(name, DevUtil.IS_RUNNING_IN_IDE);
 
          try {
             runnable.run();
@@ -549,15 +544,6 @@ public class Util {
       }
    }
 
-   public static boolean isAarch64() {
-      String arch = System.getProperty("os.arch").toLowerCase(Locale.ROOT);
-      return arch.equals("aarch64");
-   }
-
-   public static boolean isAppleSiliconMac(final String renderer) {
-      return renderer.startsWith("Apple");
-   }
-
    public static URI parseAndValidateUntrustedUri(final String uri) throws URISyntaxException {
       URI parsedUri = new URI(uri);
       String scheme = parsedUri.getScheme();
@@ -732,45 +718,6 @@ public class Util {
       } else {
          return task;
       }
-   }
-
-   public static void logAndPauseIfInIde(final String message) {
-      LOGGER.error("{}", message);
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
-         doPause(message);
-      }
-
-   }
-
-   public static void logAndPauseIfInIde(final String message, final Throwable throwable) {
-      LOGGER.error("{}", message, throwable);
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
-         doPause(message);
-      }
-
-   }
-
-   public static <T extends Throwable> T pauseInIde(final T t) {
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
-         LOGGER.error("Trying to throw a fatal exception, pausing in IDE", t);
-         doPause(t.getMessage());
-      }
-
-      return t;
-   }
-
-   public static void setPause(final Consumer<String> pauseFunction) {
-      thePauser = pauseFunction;
-   }
-
-   private static void doPause(final String message) {
-      Instant preLog = Instant.now();
-      LOGGER.warn("Did you remember to set a breakpoint here?");
-      boolean dontBotherWithPause = Duration.between(preLog, Instant.now()).toMillis() > 500L;
-      if (!dontBotherWithPause) {
-         thePauser.accept(message);
-      }
-
    }
 
    public static String describeError(final Throwable err) {
@@ -1122,29 +1069,6 @@ public class Util {
       }
    }
 
-   public static <A, B> Typed<B> writeAndReadTypedOrThrow(final Typed<A> typed, final Type<B> newType, final UnaryOperator<Dynamic<?>> function) {
-      Dynamic<?> dynamic = (Dynamic)typed.write().getOrThrow();
-      return readTypedOrThrow(newType, (Dynamic)function.apply(dynamic), true);
-   }
-
-   public static <T> Typed<T> readTypedOrThrow(final Type<T> type, final Dynamic<?> dynamic) {
-      return readTypedOrThrow(type, dynamic, false);
-   }
-
-   public static <T> Typed<T> readTypedOrThrow(final Type<T> type, final Dynamic<?> dynamic, final boolean acceptPartial) {
-      DataResult<Typed<T>> result = type.readTyped(dynamic).map(Pair::getFirst);
-
-      try {
-         return acceptPartial ? (Typed)result.getPartialOrThrow(IllegalStateException::new) : (Typed)result.getOrThrow(IllegalStateException::new);
-      } catch (IllegalStateException e) {
-         CrashReport report = CrashReport.forThrowable(e, "Reading type");
-         CrashReportCategory category = report.addCategory("Info");
-         category.setDetail("Data", dynamic);
-         category.setDetail("Type", type);
-         throw new ReportedException(report);
-      }
-   }
-
    public static <T> List<T> copyAndAdd(final List<T> list, final T element) {
       return ImmutableList.builderWithExpectedSize(list.size() + 1).addAll(list).add(element).build();
    }
@@ -1220,8 +1144,6 @@ public class Util {
 
          escaper.addEscape('\\', "\\\\");
       })).build();
-      thePauser = (msg) -> {
-      };
    }
 
    public static enum OS {

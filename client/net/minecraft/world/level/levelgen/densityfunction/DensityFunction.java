@@ -9,11 +9,16 @@ import java.lang.annotation.Target;
 import java.util.Objects;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.codec.RegistryCodecs;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Interval;
 import net.minecraft.util.RandomSource;
+import net.minecraft.util.VisibleForDebug;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
+import net.minecraft.world.level.levelgen.densityfunction.op.upscale.Upscaler;
 import net.minecraft.world.level.levelgen.synth.Noise;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
@@ -42,29 +47,20 @@ public interface DensityFunction {
       return (DensityFunction)var10000;
    }, (value) -> {
       Objects.requireNonNull(value);
-      int index$2 = 0;
-      Holder var8;
-      //$FF: index$2->value
+      int index$1 = 0;
+      Holder var10000;
+      //$FF: index$1->value
       //0->net/minecraft/world/level/levelgen/densityfunction/DensityFunctions$HolderHolder
-      switch (value.typeSwitch<invokedynamic>(value, index$2)) {
+      switch (value.typeSwitch<invokedynamic>(value, index$1)) {
          case 0:
-            DensityFunctions.HolderHolder $b$0 = (DensityFunctions.HolderHolder)value;
-            DensityFunctions.HolderHolder var10000 = $b$0;
-
-            try {
-               var7 = var10000.function();
-            } catch (Throwable var6) {
-               throw new MatchException(var6.toString(), var6);
-            }
-
-            Holder patt3$temp = var7;
-            var8 = patt3$temp;
+            DensityFunctions.HolderHolder holder = (DensityFunctions.HolderHolder)value;
+            var10000 = holder.function();
             break;
          default:
-            var8 = Holder.direct(value);
+            var10000 = Holder.direct(value);
       }
 
-      return var8;
+      return var10000;
    });
    int AXIS_X = 1;
    int AXIS_Y = 2;
@@ -93,6 +89,16 @@ public interface DensityFunction {
    @DensityFunction.Axes int domainAxes();
 
    MapCodec<? extends DensityFunction> codec();
+
+   static String idShortString(final Holder<?> inner) {
+      return ((ResourceKey)inner.unwrapKey().orElseThrow()).identifier().toShortString();
+   }
+
+   @VisibleForDebug
+   default String getDebugName() {
+      Identifier key = BuiltInRegistries.DENSITY_FUNCTION_TYPE.getKey(this.codec());
+      return ((Identifier)Objects.requireNonNull(key)).toShortString();
+   }
 
    default DensityFunction clamp(final float min, final float max) {
       return DensityFunctions.clamp(this, min, max);
@@ -201,5 +207,9 @@ public interface DensityFunction {
       /** @deprecated */
       @Deprecated
       RandomSource createEndIslandRandom();
+
+      Upscaler.Cache upscalerCache();
+
+      VerticalAnchor.Context verticalAnchors();
    }
 }

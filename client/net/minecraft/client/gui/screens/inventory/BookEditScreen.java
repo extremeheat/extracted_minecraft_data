@@ -1,6 +1,6 @@
 package net.minecraft.client.gui.screens.inventory;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Objects;
@@ -9,12 +9,12 @@ import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.TextAlignment;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -45,7 +45,7 @@ public class BookEditScreen extends Screen {
    private final ItemStack book;
    private final BookSignScreen signScreen;
    private int currentPage;
-   private final List<String> pages = Lists.newArrayList();
+   private final List<String> pages = new ArrayList();
    private PageButton forwardButton;
    private PageButton backButton;
    private final InteractionHand hand;
@@ -86,10 +86,10 @@ public class BookEditScreen extends Screen {
       this.addRenderableWidget(this.page);
       this.updatePageContent();
       this.numberOfPages = this.getPageNumberMessage();
-      this.backButton = (PageButton)this.addRenderableWidget(new PageButton(left + 43, top + 157, false, (button) -> this.pageBack(), true));
-      this.forwardButton = (PageButton)this.addRenderableWidget(new PageButton(left + 116, top + 157, true, (button) -> this.pageForward(), true));
-      this.addRenderableWidget(Button.builder(SIGN_BOOK_LABEL, (button) -> this.minecraft.gui.setScreen(this.signScreen)).pos(this.width / 2 - 98 - 2, this.menuControlsTop()).width(98).build());
-      this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, (button) -> {
+      this.backButton = (PageButton)this.addRenderableWidget(new PageButton(left + 43, top + 157, false, (var1) -> this.pageBack(), true));
+      this.forwardButton = (PageButton)this.addRenderableWidget(new PageButton(left + 116, top + 157, true, (var1) -> this.pageForward(), true));
+      this.addRenderableWidget(Button.builder(SIGN_BOOK_LABEL, (var1) -> this.minecraft.gui.setScreen(this.signScreen)).pos(this.width / 2 - 98 - 2, this.menuControlsTop()).width(98).build());
+      this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, (var1) -> {
          this.minecraft.gui.setScreen((Screen)null);
          this.saveChanges();
       }).pos(this.width / 2 + 2, this.menuControlsTop()).width(98).build());
@@ -149,7 +149,8 @@ public class BookEditScreen extends Screen {
    }
 
    private void updateButtonVisibility() {
-      this.backButton.visible = this.currentPage > 0;
+      this.backButton.setVisible(this.currentPage > 0);
+      this.forwardButton.setVisible(this.currentPage < 99);
    }
 
    private void eraseEmptyTrailingPages() {
@@ -195,8 +196,8 @@ public class BookEditScreen extends Screen {
       }
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       this.visitText(graphics.textRenderer());
    }
 
@@ -206,8 +207,8 @@ public class BookEditScreen extends Screen {
       collector.accept(TextAlignment.RIGHT, left + 148, top + 16, this.numberOfPages);
    }
 
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractBackground(graphics, mouseX, mouseY, a);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, BookViewScreen.BOOK_LOCATION, this.backgroundLeft(), this.backgroundTop(), 0.0F, 0.0F, 192, 192, 256, 256);
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
+      super.extractBackground(graphics);
+      graphics.blit(GuiPipeline.TEXTURED, BookViewScreen.BOOK_LOCATION, this.backgroundLeft(), this.backgroundTop(), 0.0F, 0.0F, 192, 192, 256, 256);
    }
 }

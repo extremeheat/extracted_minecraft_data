@@ -1,7 +1,6 @@
 package net.minecraft.world.level.block.entity;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -12,7 +11,7 @@ import java.util.stream.Collectors;
 import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.component.DataComponents;
@@ -130,7 +129,7 @@ public class BeaconBlockEntity extends BlockEntity implements MenuProvider, Name
       BlockPos checkPos;
       if (entity.lastCheckY < y) {
          checkPos = pos;
-         entity.checkingBeamSections = Lists.newArrayList();
+         entity.checkingBeamSections = new ArrayList();
          entity.lastCheckY = pos.getY() - 1;
       } else {
          checkPos = new BlockPos(x, entity.lastCheckY + 1, z);
@@ -143,7 +142,7 @@ public class BeaconBlockEntity extends BlockEntity implements MenuProvider, Name
          BlockState state = level.getBlockState(checkPos);
          Block block = state.getBlock();
          if (block instanceof BeaconBeamBlock beaconBeamBlock) {
-            int color = beaconBeamBlock.getColor().getTextureDiffuseColor();
+            int color = beaconBeamBlock.getColor();
             if (entity.checkingBeamSections.size() <= 1) {
                lastBeamSection = new BeaconBeamOwner.Section(color);
                entity.checkingBeamSections.add(lastBeamSection);
@@ -293,7 +292,7 @@ public class BeaconBlockEntity extends BlockEntity implements MenuProvider, Name
    }
 
    public static void playSound(final Level level, final BlockPos worldPosition, final SoundEvent event) {
-      level.playSound((Entity)null, (BlockPos)worldPosition, event, SoundSource.BLOCKS, 1.0F, 1.0F);
+      level.playSound((Entity)null, (BlockPos)worldPosition, event, SoundSource.BLOCKS);
    }
 
    public List<BeaconBeamOwner.Section> getBeamSections() {
@@ -304,7 +303,7 @@ public class BeaconBlockEntity extends BlockEntity implements MenuProvider, Name
       return ClientboundBlockEntityDataPacket.create(this);
    }
 
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return this.saveCustomOnly(registries);
    }
 

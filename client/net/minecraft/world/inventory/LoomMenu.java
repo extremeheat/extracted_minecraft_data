@@ -76,7 +76,7 @@ public class LoomMenu extends AbstractContainerMenu {
          }
       };
       this.access = access;
-      this.bannerSlot = this.addSlot(new Slot(this.inputContainer, 0, 13, 26) {
+      this.bannerSlot = this.addSlot(new Slot(this.inputContainer, 0, 13, 26, Slot.Section.INPUT) {
          {
             Objects.requireNonNull(LoomMenu.this);
          }
@@ -85,7 +85,7 @@ public class LoomMenu extends AbstractContainerMenu {
             return itemStack.getItem() instanceof BannerItem;
          }
       });
-      this.dyeSlot = this.addSlot(new Slot(this.inputContainer, 1, 33, 26) {
+      this.dyeSlot = this.addSlot(new Slot(this.inputContainer, 1, 33, 26, Slot.Section.INPUT) {
          {
             Objects.requireNonNull(LoomMenu.this);
          }
@@ -94,7 +94,7 @@ public class LoomMenu extends AbstractContainerMenu {
             return LoomMenu.isDyeItem(itemStack);
          }
       });
-      this.patternSlot = this.addSlot(new Slot(this.inputContainer, 2, 23, 45) {
+      this.patternSlot = this.addSlot(new Slot(this.inputContainer, 2, 23, 45, Slot.Section.INPUT) {
          {
             Objects.requireNonNull(LoomMenu.this);
          }
@@ -103,7 +103,7 @@ public class LoomMenu extends AbstractContainerMenu {
             return LoomMenu.isPatternItem(itemStack);
          }
       });
-      this.resultSlot = this.addSlot(new Slot(this.outputContainer, 0, 143, 57) {
+      this.resultSlot = this.addSlot(new Slot(this.outputContainer, 0, 143, 57, Slot.Section.RESULT) {
          {
             Objects.requireNonNull(LoomMenu.this);
          }
@@ -122,7 +122,7 @@ public class LoomMenu extends AbstractContainerMenu {
             access.execute((level, pos) -> {
                long gameTime = level.getGameTime();
                if (LoomMenu.this.lastSoundTime != gameTime) {
-                  level.playSound((Entity)null, (BlockPos)pos, SoundEvents.UI_LOOM_TAKE_RESULT, SoundSource.BLOCKS, 1.0F, 1.0F);
+                  level.playSound((Entity)null, (BlockPos)pos, SoundEvents.UI_LOOM_TAKE_RESULT, SoundSource.BLOCKS);
                   LoomMenu.this.lastSoundTime = gameTime;
                }
 

@@ -1,6 +1,6 @@
 package net.minecraft.client.gui.screens.advancements;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,7 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.StringSplitter;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
@@ -50,7 +50,7 @@ public class AdvancementWidget {
    private final List<FormattedCharSequence> description;
    private final Minecraft minecraft;
    private @Nullable AdvancementWidget parent;
-   private final List<AdvancementWidget> children = Lists.newArrayList();
+   private final List<AdvancementWidget> children = new ArrayList();
    private @Nullable AdvancementProgress progress;
    private final int x;
    private final int y;
@@ -174,7 +174,7 @@ public class AdvancementWidget {
             iconFrame = AdvancementWidgetType.UNOBTAINED;
          }
 
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)iconFrame.frameSprite(this.display.type()), xo + this.x + 3, yo + this.y, 26, 26);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)iconFrame.frameSprite(this.display.type()), xo + this.x + 3, yo + this.y, 26, 26);
          graphics.fakeItem(this.icon, xo + this.x + 8, yo + this.y + 5);
       }
 
@@ -247,20 +247,20 @@ public class AdvancementWidget {
       int backgroundHeight = titleBarHeight + descriptionHeight;
       if (!this.description.isEmpty()) {
          if (topSide) {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, TITLE_BOX_SPRITE, titleLeft, titleBarBottom - backgroundHeight, this.width, backgroundHeight);
+            graphics.blitSprite(GuiPipeline.TEXTURED, TITLE_BOX_SPRITE, titleLeft, titleBarBottom - backgroundHeight, this.width, backgroundHeight);
          } else {
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, TITLE_BOX_SPRITE, titleLeft, titleTop, this.width, backgroundHeight);
+            graphics.blitSprite(GuiPipeline.TEXTURED, TITLE_BOX_SPRITE, titleLeft, titleTop, this.width, backgroundHeight);
          }
       }
 
       if (firstHalf != secondHalf) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, firstHalf.boxSprite(), 200, titleBarHeight, 0, 0, titleLeft, titleTop, firstHalfWidth, titleBarHeight);
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, secondHalf.boxSprite(), 200, titleBarHeight, 200 - secondBarWidth, 0, titleLeft + firstHalfWidth, titleTop, secondBarWidth, titleBarHeight);
+         graphics.blitSprite(GuiPipeline.TEXTURED, firstHalf.boxSprite(), 200, titleBarHeight, 0, 0, titleLeft, titleTop, firstHalfWidth, titleBarHeight);
+         graphics.blitSprite(GuiPipeline.TEXTURED, secondHalf.boxSprite(), 200, titleBarHeight, 200 - secondBarWidth, 0, titleLeft + firstHalfWidth, titleTop, secondBarWidth, titleBarHeight);
       } else {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, firstHalf.boxSprite(), titleLeft, titleTop, this.width, titleBarHeight);
+         graphics.blitSprite(GuiPipeline.TEXTURED, firstHalf.boxSprite(), titleLeft, titleTop, this.width, titleBarHeight);
       }
 
-      graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)iconFrame.frameSprite(this.display.type()), xo + this.x + 3, yo + this.y, 26, 26);
+      graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)iconFrame.frameSprite(this.display.type()), xo + this.x + 3, yo + this.y, 26, 26);
       int descriptionLeft = titleLeft + 5;
       if (leftSide) {
          this.extractMultilineText(graphics, this.titleLines, descriptionLeft, titleTop + 9, -1);

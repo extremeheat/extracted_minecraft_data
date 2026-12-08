@@ -271,19 +271,28 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
    protected final void extractNameTags(final T entity, final S state, final float partialTicks, final double nameTagDistance, final double belowNameDistance) {
       if (this.entityRenderDispatcher.camera != null) {
          state.distanceToCameraSq = this.entityRenderDispatcher.distanceToSqr(entity);
-         boolean shouldShowName = state.distanceToCameraSq < Mth.square(nameTagDistance) && this.shouldShowName(entity, state.distanceToCameraSq);
-         if (shouldShowName) {
-            state.nameTag = this.getNameTag(entity);
-            state.nameTagAttachment = entity.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, entity.getYRot(partialTicks));
-         } else {
-            state.nameTag = null;
-         }
+         if (this.shouldShowName(entity, state.distanceToCameraSq)) {
+            if (state.distanceToCameraSq < Mth.square(nameTagDistance)) {
+               state.nameTag = this.getNameTag(entity);
+               this.setNameTagAttachment(entity, state, partialTicks);
+            } else {
+               state.nameTag = null;
+            }
 
-         if (state.distanceToCameraSq < Mth.square(belowNameDistance)) {
-            state.scoreText = entity.belowNameDisplay();
-         } else {
-            state.scoreText = null;
+            if (state.distanceToCameraSq < Mth.square(belowNameDistance)) {
+               state.scoreText = entity.belowNameDisplay();
+               this.setNameTagAttachment(entity, state, partialTicks);
+            } else {
+               state.scoreText = null;
+            }
          }
+      }
+
+   }
+
+   private void setNameTagAttachment(final T entity, final S state, final float partialTicks) {
+      if (state.nameTagAttachment == null) {
+         state.nameTagAttachment = entity.getAttachments().getNullable(EntityAttachment.NAME_TAG, 0, entity.getYRot(partialTicks));
       }
 
    }
@@ -294,7 +303,7 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
       this.extractShadow(state, minecraft, level);
    }
 
-   private void extractShadow(final S state, final Minecraft minecraft, final Level level) {
+   public final void extractShadow(final S state, final Minecraft minecraft, final Level level) {
       state.shadowPieces.clear();
       if ((Boolean)minecraft.options.entityShadows().get() && !state.isInvisible) {
          float shadowRadius = Math.min(this.getShadowRadius(state), 32.0F);
@@ -341,7 +350,7 @@ public abstract class EntityRenderer<T extends Entity, S extends EntityRenderSta
             if (belowState.isCollisionShapeFullBlock(chunk, belowPos)) {
                VoxelShape belowShape = belowState.getShape(chunk, belowPos);
                if (!belowShape.isEmpty()) {
-                  float alpha = Mth.clamp(powerAtDepth * 0.5F * Lightmap.getBrightness(level.dimensionType(), brightness), 0.0F, 1.0F);
+                  float alpha = Math.clamp(powerAtDepth * 0.5F * Lightmap.getBrightness(level.dimensionType(), brightness), 0.0F, 1.0F);
                   float relativeX = (float)((double)pos.getX() - state.x);
                   float relativeY = (float)((double)pos.getY() - state.y);
                   float relativeZ = (float)((double)pos.getZ() - state.z);

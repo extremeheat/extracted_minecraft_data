@@ -1,8 +1,8 @@
 package net.minecraft.world.level;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
@@ -59,7 +59,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.FireworkExplosion;
 import net.minecraft.world.item.crafting.RecipeAccess;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LevelEvent;
@@ -105,12 +104,11 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
    public static final int MAX_ENTITY_SPAWN_Y = 20000000;
    public static final int MIN_ENTITY_SPAWN_Y = -20000000;
    private static final WeightedList<ExplosionParticleInfo> DEFAULT_EXPLOSION_BLOCK_PARTICLES;
-   protected final List<TickingBlockEntity> blockEntityTickers = Lists.newArrayList();
+   protected final List<TickingBlockEntity> blockEntityTickers = new ArrayList();
    protected final CollectingNeighborUpdater neighborUpdater;
-   private final List<TickingBlockEntity> pendingBlockEntityTickers = Lists.newArrayList();
+   private final List<TickingBlockEntity> pendingBlockEntityTickers = new ArrayList();
    private boolean tickingBlockEntities;
    private final Thread thread;
-   private final boolean isDebug;
    private int skyDarken;
    protected int randValue = RandomSource.createThreadLocalInstance().nextInt();
    protected final int addend = 1013904223;
@@ -125,22 +123,19 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
    private final Holder<DimensionType> dimensionTypeRegistration;
    protected final WritableLevelData levelData;
    private final boolean isClientSide;
-   private final BiomeManager biomeManager;
    private final ResourceKey<Level> dimension;
    private final RegistryAccess registryAccess;
    private final DamageSources damageSources;
    private final PalettedContainerFactory palettedContainerFactory;
    private long subTickCount;
 
-   protected Level(final WritableLevelData levelData, final ResourceKey<Level> dimension, final RegistryAccess registryAccess, final Holder<DimensionType> dimensionTypeRegistration, final boolean isClientSide, final boolean isDebug, final long biomeZoomSeed, final int maxChainedNeighborUpdates) {
+   protected Level(final WritableLevelData levelData, final ResourceKey<Level> dimension, final RegistryAccess registryAccess, final Holder<DimensionType> dimensionTypeRegistration, final boolean isClientSide, final int maxChainedNeighborUpdates) {
       super();
       this.levelData = levelData;
       this.dimensionTypeRegistration = dimensionTypeRegistration;
       this.dimension = dimension;
       this.isClientSide = isClientSide;
       this.thread = Thread.currentThread();
-      this.biomeManager = new BiomeManager(this, biomeZoomSeed);
-      this.isDebug = isDebug;
       this.neighborUpdater = new CollectingNeighborUpdater(this, maxChainedNeighborUpdates);
       this.registryAccess = registryAccess;
       this.palettedContainerFactory = PalettedContainerFactory.create(registryAccess);
@@ -204,8 +199,6 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
 
    public boolean setBlock(final BlockPos pos, final BlockState blockState, final @Block.UpdateFlags int updateFlags, final int updateLimit) {
       if (!this.isInValidBounds(pos)) {
-         return false;
-      } else if (!this.isClientSide() && this.isDebug()) {
          return false;
       } else {
          LevelChunk chunk = this.getChunkAt(pos);
@@ -348,7 +341,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
       this.playSound(except, (double)pos.getX() + 0.5, (double)pos.getY() + 0.5, (double)pos.getZ() + 0.5, sound, source, volume, pitch);
    }
 
-   public abstract void playSeededSound(final @Nullable Entity except, final double x, final double y, final double z, final Holder<SoundEvent> sound, final SoundSource source, final float volume, final float pitch, final long seed);
+   public abstract void playSeededSound(@Nullable Entity except, double x, double y, double z, Holder<SoundEvent> sound, SoundSource source, float volume, float pitch, long seed);
 
    public void playSeededSound(final @Nullable Entity except, final double x, final double y, final double z, final SoundEvent sound, final SoundSource source, final float volume, final float pitch, final long seed) {
       this.playSeededSound(except, x, y, z, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), source, volume, pitch, seed);
@@ -372,15 +365,31 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
       this.playSeededSound(except, sourceEntity, BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), source, volume, pitch, this.soundSeedGenerator.nextLong());
    }
 
+   public void playSound(final @Nullable Entity except, final Entity sourceEntity, final SoundEvent sound, final SoundSource source) {
+      this.playSound(except, sourceEntity, sound, source, 1.0F, 1.0F);
+   }
+
    public void playSound(final @Nullable Entity except, final Entity sourceEntity, final Holder<SoundEvent> sound, final SoundSource source, final float volume, final float pitch) {
       this.playSeededSound(except, sourceEntity, sound, source, volume, pitch, this.soundSeedGenerator.nextLong());
+   }
+
+   public void playSound(final @Nullable Entity except, final Entity sourceEntity, final Holder<SoundEvent> sound, final SoundSource source) {
+      this.playSound(except, sourceEntity, sound, source, 1.0F, 1.0F);
    }
 
    public void playLocalSound(final BlockPos pos, final SoundEvent sound, final SoundSource source, final float volume, final float pitch, final boolean distanceDelay) {
       this.playLocalSound((double)pos.getX() + 0.5, (double)pos.getY() + 0.5, (double)pos.getZ() + 0.5, sound, source, volume, pitch, distanceDelay);
    }
 
+   public void playLocalSound(final BlockPos pos, final Holder<SoundEvent> sound, final SoundSource source, final float volume, final float pitch, final boolean distanceDelay) {
+      this.playLocalSound(pos, sound.value(), source, volume, pitch, distanceDelay);
+   }
+
    public void playLocalSound(final Entity sourceEntity, final SoundEvent sound, final SoundSource source, final float volume, final float pitch) {
+   }
+
+   public void playLocalSound(final Entity sourceEntity, final Holder<SoundEvent> sound, final SoundSource source, final float volume, final float pitch) {
+      this.playLocalSound(sourceEntity, sound.value(), source, volume, pitch);
    }
 
    public void playLocalSound(final double x, final double y, final double z, final SoundEvent sound, final SoundSource source, final float volume, final float pitch, final boolean distanceDelay) {
@@ -466,9 +475,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
       this.explode(source, damageSource, damageCalculator, x, y, z, r, fire, interactionType, ParticleTypes.EXPLOSION, ParticleTypes.EXPLOSION_EMITTER, DEFAULT_EXPLOSION_BLOCK_PARTICLES, SoundEvents.GENERIC_EXPLODE);
    }
 
-   public abstract void explode(final @Nullable Entity source, final @Nullable DamageSource damageSource, final @Nullable ExplosionDamageCalculator damageCalculator, final double x, final double y, final double z, final float r, final boolean fire, final ExplosionInteraction interactionType, final ParticleOptions smallExplosionParticles, final ParticleOptions largeExplosionParticles, final WeightedList<ExplosionParticleInfo> blockParticles, final Holder<SoundEvent> explosionSound);
-
-   public abstract String gatherChunkSourceStats();
+   public abstract void explode(@Nullable Entity source, @Nullable DamageSource damageSource, @Nullable ExplosionDamageCalculator damageCalculator, double x, double y, double z, float r, boolean fire, ExplosionInteraction interactionType, @Nullable ParticleOptions smallExplosionParticles, @Nullable ParticleOptions largeExplosionParticles, WeightedList<ExplosionParticleInfo> blockParticles, @Nullable Holder<SoundEvent> explosionSound);
 
    public @Nullable BlockEntity getBlockEntity(final BlockPos pos) {
       if (!this.isInValidBounds(pos)) {
@@ -540,7 +547,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
 
    public List<Entity> getEntities(final @Nullable Entity except, final AABB bb, final Predicate<? super Entity> selector) {
       Profiler.get().incrementCounter("getEntities");
-      List<Entity> output = Lists.newArrayList();
+      List<Entity> output = new ArrayList();
       this.getEntities().get(bb, (Consumer)((entity) -> {
          if (entity != except && selector.test(entity)) {
             output.add(entity);
@@ -558,7 +565,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
    }
 
    public <T extends Entity> List<T> getEntities(final EntityTypeTest<Entity, T> type, final AABB bb, final Predicate<? super T> selector) {
-      List<T> output = Lists.newArrayList();
+      List<T> output = new ArrayList();
       this.getEntities(type, bb, selector, output);
       return output;
    }
@@ -690,7 +697,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
    }
 
    public void setThunderLevel(final float thunderLevel) {
-      float clampedThunderLevel = Mth.clamp(thunderLevel, 0.0F, 1.0F);
+      float clampedThunderLevel = Math.clamp(thunderLevel, 0.0F, 1.0F);
       this.oThunderLevel = clampedThunderLevel;
       this.thunderLevel = clampedThunderLevel;
    }
@@ -700,7 +707,7 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
    }
 
    public void setRainLevel(final float rainLevel) {
-      float clampedRainLevel = Mth.clamp(rainLevel, 0.0F, 1.0F);
+      float clampedRainLevel = Math.clamp(rainLevel, 0.0F, 1.0F);
       this.oRainLevel = clampedRainLevel;
       this.rainLevel = clampedRainLevel;
    }
@@ -741,10 +748,10 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
 
    public CrashReportCategory fillReportDetails(final CrashReport report) {
       CrashReportCategory category = report.addCategory("Affected level", 1);
-      category.setDetail("All players", (CrashReportDetail)(() -> {
+      category.setDetail("Players in level", (CrashReportDetail)(() -> {
          List<? extends Player> players = this.players();
          int var10000 = players.size();
-         return var10000 + " total; " + (String)players.stream().map(Player::debugInfo).collect(Collectors.joining(", "));
+         return var10000 + " total; " + (String)players.stream().map((p) -> p.debugInfo(false)).collect(Collectors.joining(", "));
       }));
       ChunkSource var10002 = this.getChunkSource();
       Objects.requireNonNull(var10002);
@@ -832,14 +839,6 @@ public abstract class Level implements LevelAccessor, AutoCloseable {
 
    public boolean noSave() {
       return false;
-   }
-
-   public BiomeManager getBiomeManager() {
-      return this.biomeManager;
-   }
-
-   public final boolean isDebug() {
-      return this.isDebug;
    }
 
    protected abstract LevelEntityGetter<Entity> getEntities();

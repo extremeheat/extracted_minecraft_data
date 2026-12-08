@@ -14,8 +14,10 @@ import com.mojang.serialization.DynamicOps;
 import io.netty.buffer.ByteBuf;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.EncoderException;
-import java.security.Key;
+import java.security.KeyFactory;
 import java.security.PublicKey;
+import java.security.spec.EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -23,19 +25,21 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.BiFunction;
-import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.IdMap;
 import net.minecraft.core.Registry;
 import net.minecraft.core.UUIDUtil;
+import net.minecraft.core.registries.IdMapProvider;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.EndTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -51,8 +55,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.Crypt;
-import net.minecraft.util.CryptException;
+import net.minecraft.util.ByIdMap;
 import net.minecraft.util.LenientJsonParser;
 import net.minecraft.util.Mth;
 import org.joml.Quaternionfc;
@@ -261,16 +264,16 @@ public interface ByteBufCodecs {
       }
    };
    StreamCodec<ByteBuf, Instant> INSTANT = LONG.map(Instant::ofEpochMilli, Instant::toEpochMilli);
-   int PUBLIC_KEY_SIZE = 256;
    int MAX_PUBLIC_KEY_HEADER_SIZE = 256;
-   int MAX_PUBLIC_KEY_LENGTH = 512;
-   StreamCodec<ByteBuf, PublicKey> PUBLIC_KEY = byteArray(512).map((bytes) -> {
+   StreamCodec<ByteBuf, PublicKey> X509_RSA_PUBLIC_KEY = x590PublicKeyCodec("RSA", 256);
+   StreamCodec<ByteBuf, PublicKey> X509_XDH_PUBLIC_KEY = x590PublicKeyCodec("XDH", 128);
+   StreamCodec<ByteBuf, Pattern> PATTERN = STRING_UTF8.map((pattern) -> {
       try {
-         return Crypt.byteToPublicKey(bytes);
-      } catch (CryptException e) {
-         throw new DecoderException("Malformed public key bytes", e);
+         return Pattern.compile(pattern);
+      } catch (PatternSyntaxException e) {
+         throw new DecoderException("Invalid regex pattern '" + pattern + "': " + e.getMessage());
       }
-   }, Key::getEncoded);
+   }, Pattern::pattern);
 
    static StreamCodec<ByteBuf, byte[]> byteArray(final int maxSize) {
       return new StreamCodec<ByteBuf, byte[]>() {
@@ -359,10 +362,6 @@ public interface ByteBufCodecs {
       return fromCodec(codec, NbtAccounter::unlimitedHeap);
    }
 
-   static <T> StreamCodec<ByteBuf, T> fromCodec(final Codec<T> codec) {
-      return fromCodec(codec, NbtAccounter::defaultQuota);
-   }
-
    static <T, B extends ByteBuf, V> StreamCodec.CodecOperation<B, T, V> fromCodec(final DynamicOps<T> ops, final Codec<V> codec) {
       return (original) -> new StreamCodec<B, V>() {
             public V decode(final B input) {
@@ -394,12 +393,12 @@ public interface ByteBufCodecs {
       return new StreamCodec<RegistryFriendlyByteBuf, T>() {
          public T decode(final RegistryFriendlyByteBuf input) {
             Tag tag = (Tag)tagCodec.decode(input);
-            RegistryOps<Tag> ops = input.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+            RegistryOps<Tag> ops = input.registries().<Tag>createSerializationContext(NbtOps.INSTANCE);
             return (T)codec.parse(ops, tag).getOrThrow((msg) -> new DecoderException("Failed to decode: " + msg + " " + String.valueOf(tag)));
          }
 
          public void encode(final RegistryFriendlyByteBuf output, final T value) {
-            RegistryOps<Tag> ops = output.registryAccess().createSerializationContext(NbtOps.INSTANCE);
+            RegistryOps<Tag> ops = output.registries().<Tag>createSerializationContext(NbtOps.INSTANCE);
             Tag tag = (Tag)codec.encodeStart(ops, value).getOrThrow((msg) -> new EncoderException("Failed to encode: " + msg + " " + String.valueOf(value)));
             tagCodec.encode(output, tag);
          }
@@ -525,6 +524,22 @@ public interface ByteBufCodecs {
       return map(constructor, keyCodec, valueCodec, 2147483647);
    }
 
+   static StreamCodec<ByteBuf, byte[]> fixedSizeByteArray(final int size) {
+      return new StreamCodec<ByteBuf, byte[]>() {
+         public byte[] decode(final ByteBuf input) {
+            return FriendlyByteBuf.readFixedSizeByteArray(input, size);
+         }
+
+         public void encode(final ByteBuf output, final byte[] value) {
+            if (value.length != size) {
+               throw new EncoderException("Invalid array size, expected " + size + ", but got " + value.length);
+            } else {
+               output.writeBytes(value);
+            }
+         }
+      };
+   }
+
    static <B extends ByteBuf, K, V, M extends Map<K, V>> StreamCodec<B, M> map(final IntFunction<? extends M> constructor, final StreamCodec<? super B, K> keyCodec, final StreamCodec<? super B, V> valueCodec, final int maxSize) {
       return new StreamCodec<B, M>() {
          public void encode(final B output, final M map) {
@@ -603,11 +618,11 @@ public interface ByteBufCodecs {
    }
 
    static <V> StreamCodec.CodecOperation<ByteBuf, V, V> lengthPrefixed(final int maxSize) {
-      return lengthPrefixed(maxSize, (parent, child) -> child);
+      return lengthPrefixed(maxSize, (var0, child) -> child);
    }
 
    static <V> StreamCodec.CodecOperation<RegistryFriendlyByteBuf, V, V> registryFriendlyLengthPrefixed(final int maxSize) {
-      return lengthPrefixed(maxSize, (parent, child) -> new RegistryFriendlyByteBuf(child, parent.registryAccess()));
+      return lengthPrefixed(maxSize, (parent, child) -> new RegistryFriendlyByteBuf(child, parent.registries(), parent.ids()));
    }
 
    static <T> StreamCodec<ByteBuf, T> idMapper(final IntFunction<T> byId, final ToIntFunction<T> toId) {
@@ -624,37 +639,32 @@ public interface ByteBufCodecs {
       };
    }
 
-   static <T> StreamCodec<ByteBuf, T> idMapper(final IdMap<T> mapper) {
-      Objects.requireNonNull(mapper);
-      IntFunction var10000 = mapper::byIdOrThrow;
-      Objects.requireNonNull(mapper);
-      return idMapper(var10000, mapper::getIdOrThrow);
+   static <T extends Enum<T>> EnumStreamCodec<T> enumCodec(final Class<T> enumClass, final ToIntFunction<T> toId) {
+      return enumCodec(enumClass, toId, ByIdMap.OutOfBoundsStrategy.ZERO);
    }
 
-   private static <T, R> StreamCodec<RegistryFriendlyByteBuf, R> registry(final ResourceKey<? extends Registry<T>> registryKey, final Function<Registry<T>, IdMap<R>> mapExtractor) {
-      return new StreamCodec<RegistryFriendlyByteBuf, R>() {
-         private IdMap<R> getRegistryOrThrow(final RegistryFriendlyByteBuf input) {
-            return (IdMap)mapExtractor.apply(input.registryAccess().lookupOrThrow(registryKey));
-         }
+   static <T extends Enum<T>> EnumStreamCodec<T> enumCodec(final Class<T> enumClass, final ToIntFunction<T> toId, final ByIdMap.OutOfBoundsStrategy strategy) {
+      return EnumStreamCodec.<T>continuous(enumClass, toId, strategy);
+   }
 
-         public R decode(final RegistryFriendlyByteBuf input) {
-            int id = VarInt.read(input);
-            return (R)this.getRegistryOrThrow(input).byIdOrThrow(id);
-         }
+   static <T extends Enum<T>> EnumStreamCodec<T> sparseEnumCodec(final Class<T> enumClass, final ToIntFunction<T> toId, final T defaultEntry) {
+      return EnumStreamCodec.<T>sparse(enumClass, toId, defaultEntry);
+   }
 
-         public void encode(final RegistryFriendlyByteBuf output, final R value) {
-            int id = this.getRegistryOrThrow(output).getIdOrThrow(value);
-            VarInt.write(output, id);
+   static <T> StreamCodec<RegistryFriendlyByteBuf, T> registry(final ResourceKey<? extends Registry<T>> registryKey) {
+      return new RegistryEntryStreamCodec<T>() {
+         protected IdMap<T> getRegistryOrThrow(final IdMapProvider input) {
+            return input.<T>idMapOrThrow(registryKey);
          }
       };
    }
 
-   static <T> StreamCodec<RegistryFriendlyByteBuf, T> registry(final ResourceKey<? extends Registry<T>> registryKey) {
-      return registry(registryKey, (r) -> r);
-   }
-
    static <T> StreamCodec<RegistryFriendlyByteBuf, Holder<T>> holderRegistry(final ResourceKey<? extends Registry<T>> registryKey) {
-      return registry(registryKey, Registry::asHolderIdMap);
+      return new RegistryEntryStreamCodec<Holder<T>>() {
+         protected IdMap<Holder<T>> getRegistryOrThrow(final IdMapProvider input) {
+            return input.idHolderMapOrThrow(registryKey);
+         }
+      };
    }
 
    static <T> StreamCodec<RegistryFriendlyByteBuf, Holder<T>> holder(final ResourceKey<? extends Registry<T>> registryKey, final StreamCodec<? super RegistryFriendlyByteBuf, T> directCodec) {
@@ -662,7 +672,7 @@ public interface ByteBufCodecs {
          private static final int DIRECT_HOLDER_ID = 0;
 
          private IdMap<Holder<T>> getRegistryOrThrow(final RegistryFriendlyByteBuf input) {
-            return input.registryAccess().lookupOrThrow(registryKey).asHolderIdMap();
+            return input.ids().idHolderMapOrThrow(registryKey);
          }
 
          public Holder<T> decode(final RegistryFriendlyByteBuf input) {
@@ -693,7 +703,7 @@ public interface ByteBufCodecs {
          public HolderSet<T> decode(final RegistryFriendlyByteBuf input) {
             int count = VarInt.read(input) - 1;
             if (count == -1) {
-               Registry<T> registry = input.registryAccess().lookupOrThrow(registryKey);
+               HolderGetter<T> registry = input.registries().<T>lookupOrThrow(registryKey);
                return (HolderSet)registry.get(TagKey.create(registryKey, (Identifier)Identifier.STREAM_CODEC.decode(input))).orElseThrow();
             } else {
                List<Holder<T>> holders = new ArrayList(Math.min(count, 65536));
@@ -742,5 +752,54 @@ public interface ByteBufCodecs {
             Utf8String.write(output, payload, maxStringLength);
          }
       };
+   }
+
+   private static StreamCodec<ByteBuf, PublicKey> x590PublicKeyCodec(final String algorithm, final int maxKeySize) {
+      KeyFactory keyFactory;
+      try {
+         keyFactory = KeyFactory.getInstance(algorithm);
+      } catch (Exception e) {
+         throw new UnsupportedOperationException(e);
+      }
+
+      return byteArray(256 + maxKeySize).map((bytes) -> {
+         try {
+            EncodedKeySpec keySpec = new X509EncodedKeySpec(bytes);
+            return keyFactory.generatePublic(keySpec);
+         } catch (Exception e) {
+            throw new DecoderException("Malformed public " + keyFactory.getAlgorithm() + " key bytes", e);
+         }
+      }, (key) -> {
+         String supportedAlgorithm = keyFactory.getAlgorithm();
+         String actualAlgorithm = key.getAlgorithm();
+         if (!actualAlgorithm.equals(supportedAlgorithm)) {
+            throw new EncoderException("Expected " + supportedAlgorithm + " key, but got " + actualAlgorithm);
+         } else {
+            String actualFormat = key.getFormat();
+            if (!actualFormat.equals("X.509")) {
+               throw new EncoderException("Expected X.509-encoded key, but got " + actualFormat);
+            } else {
+               return key.getEncoded();
+            }
+         }
+      });
+   }
+
+   public abstract static class RegistryEntryStreamCodec<T> implements StreamCodec<RegistryFriendlyByteBuf, T> {
+      public RegistryEntryStreamCodec() {
+         super();
+      }
+
+      protected abstract IdMap<T> getRegistryOrThrow(final IdMapProvider input);
+
+      public T decode(final RegistryFriendlyByteBuf input) {
+         int id = VarInt.read(input);
+         return (T)this.getRegistryOrThrow(input.ids()).byIdOrThrow(id);
+      }
+
+      public void encode(final RegistryFriendlyByteBuf output, final T value) {
+         int id = this.getRegistryOrThrow(output.ids()).getIdOrThrow(value);
+         VarInt.write(output, id);
+      }
    }
 }

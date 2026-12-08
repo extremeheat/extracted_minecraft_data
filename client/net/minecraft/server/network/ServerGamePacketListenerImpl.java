@@ -1,16 +1,14 @@
 package net.minecraft.server.network;
 
-import com.google.common.collect.Lists;
 import com.google.common.primitives.Floats;
 import com.mojang.authlib.GameProfile;
-import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.ParseResults;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import java.net.SocketAddress;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -33,11 +31,13 @@ import net.minecraft.advancements.triggers.CriteriaTriggers;
 import net.minecraft.commands.CommandSigningContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.ParseBox;
+import net.minecraft.commands.ParseContext;
 import net.minecraft.commands.arguments.ArgumentSignatures;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.PositionAndRotation;
 import net.minecraft.core.Registry;
 import net.minecraft.core.Vec3i;
@@ -49,6 +49,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.HashedStack;
+import net.minecraft.network.PacketProcessor;
 import net.minecraft.network.TickablePacketListener;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
@@ -189,6 +190,8 @@ import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.RecipeBookMenu;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.FireChargeItem;
+import net.minecraft.world.item.FlintAndSteelItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -440,11 +443,11 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
    }
 
    private static double clampHorizontal(final double value) {
-      return Mth.clamp(value, -3.0E7, 3.0E7);
+      return Math.clamp(value, -3.0E7, 3.0E7);
    }
 
    private static double clampVertical(final double value) {
-      return Mth.clamp(value, -2.0E7, 2.0E7);
+      return Math.clamp(value, -2.0E7, 2.0E7);
    }
 
    public void handleMoveVehicle(final ServerboundMoveVehiclePacket packet) {
@@ -516,7 +519,7 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
             Vec3 clientDeltaMovement = new Vec3(vehicle.getX() - oldX, vehicle.getY() - oldY, vehicle.getZ() - oldZ);
             this.handlePlayerKnownMovement(clientDeltaMovement);
             vehicle.setOnGroundWithMovement(packet.onGround(), clientDeltaMovement);
-            vehicle.doCheckFallDamage(clientDeltaMovement.x, clientDeltaMovement.y, clientDeltaMovement.z, packet.onGround());
+            vehicle.updateFallDistanceAndCheckFallDamageForClientControlledEntity(clientDeltaMovement, packet.onGround());
             this.player.checkMovementStatistics(clientDeltaMovement.x, clientDeltaMovement.y, clientDeltaMovement.z);
             this.clientVehicleIsFloating = oyDist >= -0.03125 && !vehicleRestsOnSomething && !this.server.allowFlight() && !vehicle.isFlyingVehicle() && !vehicle.isNoGravity() && this.noBlocksAround(vehicle);
             this.vehicleLastGoodX = vehicle.getX();
@@ -999,7 +1002,7 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
    public void handleEditBook(final ServerboundEditBookPacket packet) {
       int slot = packet.slot();
       if (Inventory.isHotbarSlot(slot) || slot == 40) {
-         List<String> contents = Lists.newArrayList();
+         List<String> contents = new ArrayList();
          Optional<String> title = packet.title();
          Objects.requireNonNull(contents);
          title.ifPresent(contents::add);
@@ -1068,7 +1071,7 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
       PacketUtils.ensureRunningOnSameThread(packet, this, (ServerLevel)this.player.level());
       if (this.player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
          BlockEntity blockEntity = this.player.level().getBlockEntity(packet.getPos());
-         CompoundTag tag = blockEntity != null ? blockEntity.saveWithoutMetadata((HolderLookup.Provider)this.player.registryAccess()) : null;
+         CompoundTag tag = blockEntity != null ? blockEntity.saveWithoutMetadata((HolderGetter.Provider)this.player.registryAccess()) : null;
          this.send(new ClientboundTagQueryPacket(packet.getTransactionId(), tag));
       }
    }
@@ -1115,9 +1118,7 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
          this.player.absSnapTo(this.player.getX(), this.player.getY(), this.player.getZ(), targetYRot, targetXRot);
          this.player.level().getChunkSource().move(this.player);
       } else {
-         double startX = this.player.getX();
-         double startY = this.player.getY();
-         double startZ = this.player.getZ();
+         Vec3 start = this.player.position();
          double xDist = targetX - this.firstGoodX;
          double yDist = targetY - this.firstGoodY;
          double zDist = targetZ - this.firstGoodZ;
@@ -1159,11 +1160,11 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
             }
 
             boolean playerStandsOnSomething = this.player.verticalCollisionBelow;
+            this.player.move(MoverType.PLAYER, new Vec3(xDist, yDist, zDist));
             if (isOnGround && !playerStandsOnSomething) {
                this.forceSendPlayerSupportBlocks();
             }
 
-            this.player.move(MoverType.PLAYER, new Vec3(xDist, yDist, zDist));
             double oyDist = yDist;
             xDist = targetX - this.player.getX();
             yDist = targetY - this.player.getY();
@@ -1184,9 +1185,9 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
                boolean isAutoSpinAttack = this.player.isAutoSpinAttack();
                this.clientIsFloating = oyDist >= -0.03125 && !playerStandsOnSomething && !this.player.isSpectator() && !this.server.allowFlight() && !this.player.getAbilities().mayfly && !this.player.hasEffect(MobEffects.LEVITATION) && !isFallFlying && !isAutoSpinAttack && this.noBlocksAround(this.player);
                this.player.level().getChunkSource().move(this.player);
-               Vec3 clientDeltaMovement = new Vec3(this.player.getX() - startX, this.player.getY() - startY, this.player.getZ() - startZ);
+               Vec3 clientDeltaMovement = this.player.position().subtract(start);
                this.player.setOnGroundWithMovement(isOnGround, horizontalCollision, clientDeltaMovement);
-               this.player.doCheckFallDamage(clientDeltaMovement.x, clientDeltaMovement.y, clientDeltaMovement.z, isOnGround);
+               this.player.updateFallDistanceAndCheckFallDamageForClientControlledEntity(clientDeltaMovement, isOnGround);
                this.handlePlayerKnownMovement(clientDeltaMovement);
                if (movedUpwards) {
                   this.player.resetFallDistance();
@@ -1196,13 +1197,13 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
                   this.player.tryResetCurrentImpulseContext();
                }
 
-               this.player.checkMovementStatistics(this.player.getX() - startX, this.player.getY() - startY, this.player.getZ() - startZ);
+               this.player.checkMovementStatistics(clientDeltaMovement.x, clientDeltaMovement.y, clientDeltaMovement.z);
                this.lastGoodX = this.player.getX();
                this.lastGoodY = this.player.getY();
                this.lastGoodZ = this.player.getZ();
             } else {
-               this.teleport(startX, startY, startZ, targetYRot, targetXRot);
-               this.player.doCheckFallDamage(this.player.getX() - startX, this.player.getY() - startY, this.player.getZ() - startZ, isOnGround);
+               this.teleport(start.x, start.y, start.z, targetYRot, targetXRot);
+               this.player.updateFallDistanceAndCheckFallDamageForClientControlledEntity(this.player.position().subtract(start), isOnGround);
                this.player.removeLatestMovementRecording();
             }
          }
@@ -1298,19 +1299,18 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
             case STAB:
                if (this.player.isSpectator()) {
                   return;
-               } else {
-                  ItemStack itemInHand = this.player.getItemInHand(InteractionHand.MAIN_HAND);
-                  if (this.player.cannotAttackWithItem(itemInHand, 5)) {
-                     return;
-                  }
+               }
 
-                  PiercingWeapon piercingWeapon = (PiercingWeapon)itemInHand.get(DataComponents.PIERCING_WEAPON);
-                  if (piercingWeapon != null) {
-                     piercingWeapon.attack(this.player, EquipmentSlot.MAINHAND);
-                  }
-
+               ItemStack itemInHand = this.player.getItemInHand(InteractionHand.MAIN_HAND);
+               if (this.player.cannotAttackWithItem(itemInHand, 5)) {
                   return;
                }
+
+               PiercingWeapon piercingWeapon = (PiercingWeapon)itemInHand.get(DataComponents.PIERCING_WEAPON);
+               if (piercingWeapon != null) {
+                  piercingWeapon.attack(this.player, EquipmentSlot.MAINHAND);
+               }
+               break;
             case SWAP_ITEM_WITH_OFFHAND:
                if (!this.player.isSpectator()) {
                   ItemStack swap = this.player.getItemInHand(InteractionHand.OFF_HAND);
@@ -1318,33 +1318,34 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
                   this.player.setItemInHand(InteractionHand.MAIN_HAND, swap);
                   this.player.stopUsingItem();
                }
-
-               return;
+               break;
             case DROP_ITEM:
                if (!this.player.isSpectator()) {
                   this.player.drop(false);
                }
-
-               return;
+               break;
             case DROP_ALL_ITEMS:
                if (!this.player.isSpectator()) {
                   this.player.drop(true);
                }
-
-               return;
+               break;
             case RELEASE_USE_ITEM:
                this.player.releaseUsingItem();
-               return;
+               break;
+            case CANCEL_USE_ITEM:
+               this.player.cancelUsingItem();
+               break;
             case START_DESTROY_BLOCK:
             case CHANGE_DESTROY_DIRECTION:
             case ABORT_DESTROY_BLOCK:
             case STOP_DESTROY_BLOCK:
                this.player.gameMode.handleBlockBreakAction(pos, action, packet.getDirection(), this.player.level().getMaxY(), packet.getSequence());
                this.ackBlockChangesUpTo(packet.getSequence());
-               return;
+               break;
             default:
                throw new IllegalArgumentException("Invalid player action");
          }
+
       }
    }
 
@@ -1353,16 +1354,20 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
          return false;
       } else {
          boolean var10000;
-         label21: {
+         label26: {
             Item item = itemStack.getItem();
             if (!(item instanceof BlockItem)) {
-               if (!(item instanceof BucketItem)) {
-                  break label21;
-               }
+               label24: {
+                  if (item instanceof BucketItem) {
+                     BucketItem bucket = (BucketItem)item;
+                     if (bucket.getContent() != Fluids.EMPTY) {
+                        break label24;
+                     }
+                  }
 
-               BucketItem bucket = (BucketItem)item;
-               if (bucket.getContent() == Fluids.EMPTY) {
-                  break label21;
+                  if (!(item instanceof FlintAndSteelItem) && !(item instanceof FireChargeItem)) {
+                     break label26;
+                  }
                }
             }
 
@@ -1564,12 +1569,12 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
    }
 
    private void performUnsignedChatCommand(final String command) {
-      ParseResults<CommandSourceStack> parsed = this.parseCommand(command);
-      if (this.server.enforceSecureProfile() && SignableCommand.hasSignableArguments(parsed)) {
+      ParseBox.Result parsed = this.parseCommand(command);
+      if (this.server.enforceSecureProfile() && parsed.signables().requiresSignature()) {
          LOGGER.error("Received unsigned command packet from {}, but the command requires signable arguments: {}", this.player.getGameProfile().name(), command);
          this.player.sendSystemMessage(INVALID_COMMAND_SIGNATURE);
       } else {
-         this.server.getCommands().performCommand(parsed, command);
+         Commands.performCommand(this.player.createCommandSourceStack(), parsed, command);
       }
    }
 
@@ -1584,19 +1589,19 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
    }
 
    private void performSignedChatCommand(final ServerboundChatCommandSignedPacket packet, final LastSeenMessages lastSeenMessages) {
-      ParseResults<CommandSourceStack> command = this.parseCommand(packet.command());
+      ParseBox.Result command = this.parseCommand(packet.command());
 
       Map<String, PlayerChatMessage> signedArguments;
       try {
-         signedArguments = this.collectSignedArguments(packet, SignableCommand.of(command), lastSeenMessages);
+         signedArguments = this.collectSignedArguments(packet, command.signables(), lastSeenMessages);
       } catch (SignedMessageChain.DecodeException e) {
          this.handleMessageDecodeFailure(e);
          return;
       }
 
       CommandSigningContext signingContext = new CommandSigningContext.SignedArguments(signedArguments);
-      command = Commands.<CommandSourceStack>mapSource(command, (source) -> source.withSigningContext(signingContext, this.chatMessageChain));
-      this.server.getCommands().performCommand(command, packet.command());
+      CommandSourceStack executionContext = this.player.createCommandSourceStack().withSigningContext(signingContext, this.chatMessageChain);
+      Commands.performCommand(executionContext, command, packet.command());
    }
 
    private void handleMessageDecodeFailure(final SignedMessageChain.DecodeException e) {
@@ -1604,16 +1609,16 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
       this.player.sendSystemMessage(e.getComponent().copy().withStyle(ChatFormatting.RED));
    }
 
-   private <S> Map<String, PlayerChatMessage> collectSignedArguments(final ServerboundChatCommandSignedPacket packet, final SignableCommand<S> command, final LastSeenMessages lastSeenMessages) throws SignedMessageChain.DecodeException {
+   private Map<String, PlayerChatMessage> collectSignedArguments(final ServerboundChatCommandSignedPacket packet, final SignableCommand<?> command, final LastSeenMessages lastSeenMessages) throws SignedMessageChain.DecodeException {
       List<ArgumentSignatures.Entry> argumentSignatures = packet.argumentSignatures().entries();
-      List<SignableCommand.Argument<S>> parsedArguments = command.arguments();
+      List<? extends SignableCommand.Argument<?>> parsedArguments = command.arguments();
       if (argumentSignatures.isEmpty()) {
          return this.collectUnsignedArguments(parsedArguments);
       } else {
          Map<String, PlayerChatMessage> signedArguments = new Object2ObjectOpenHashMap();
 
          for(ArgumentSignatures.Entry clientArgument : argumentSignatures) {
-            SignableCommand.Argument<S> expectedArgument = command.getArgument(clientArgument.name());
+            SignableCommand.Argument<?> expectedArgument = command.getArgument(clientArgument.name());
             if (expectedArgument == null) {
                this.signedMessageDecoder.setChainBroken();
                throw createSignedArgumentMismatchException(packet.command(), argumentSignatures, parsedArguments);
@@ -1623,7 +1628,7 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
             signedArguments.put(expectedArgument.name(), this.signedMessageDecoder.unpack(clientArgument.signature(), body));
          }
 
-         for(SignableCommand.Argument<S> expectedArgument : parsedArguments) {
+         for(SignableCommand.Argument<?> expectedArgument : parsedArguments) {
             if (!signedArguments.containsKey(expectedArgument.name())) {
                throw createSignedArgumentMismatchException(packet.command(), argumentSignatures, parsedArguments);
             }
@@ -1633,10 +1638,10 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
       }
    }
 
-   private <S> Map<String, PlayerChatMessage> collectUnsignedArguments(final List<SignableCommand.Argument<S>> parsedArguments) throws SignedMessageChain.DecodeException {
+   private Map<String, PlayerChatMessage> collectUnsignedArguments(final List<? extends SignableCommand.Argument<?>> parsedArguments) throws SignedMessageChain.DecodeException {
       Map<String, PlayerChatMessage> arguments = new HashMap();
 
-      for(SignableCommand.Argument<S> parsedArgument : parsedArguments) {
+      for(SignableCommand.Argument<?> parsedArgument : parsedArguments) {
          SignedMessageBody body = SignedMessageBody.unsigned(parsedArgument.value());
          arguments.put(parsedArgument.name(), this.signedMessageDecoder.unpack((MessageSignature)null, body));
       }
@@ -1644,16 +1649,15 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
       return arguments;
    }
 
-   private static <S> SignedMessageChain.DecodeException createSignedArgumentMismatchException(final String command, final List<ArgumentSignatures.Entry> clientArguments, final List<SignableCommand.Argument<S>> expectedArguments) {
+   private static SignedMessageChain.DecodeException createSignedArgumentMismatchException(final String command, final List<ArgumentSignatures.Entry> clientArguments, final List<? extends SignableCommand.Argument<?>> expectedArguments) {
       String clientNames = (String)clientArguments.stream().map(ArgumentSignatures.Entry::name).collect(Collectors.joining(", "));
       String expectedNames = (String)expectedArguments.stream().map(SignableCommand.Argument::name).collect(Collectors.joining(", "));
       LOGGER.error("Signed command mismatch between server and client ('{}'): got [{}] from client, but expected [{}]", new Object[]{command, clientNames, expectedNames});
       return new SignedMessageChain.DecodeException(INVALID_COMMAND_SIGNATURE);
    }
 
-   private ParseResults<CommandSourceStack> parseCommand(final String command) {
-      CommandDispatcher<CommandSourceStack> commands = this.server.getCommands().getDispatcher();
-      return commands.parse(command, this.player.createCommandSourceStack());
+   private ParseBox.Result parseCommand(final String command) {
+      return this.server.getCommands().parseBox().parse(command, ParseContext.of(this.player));
    }
 
    private void tryHandleChat(final String message, final boolean isCommand, final Runnable chatHandler) {
@@ -2201,6 +2205,8 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
    }
 
    public void handleCustomPayload(final ServerboundCustomPayloadPacket packet) {
+      PacketUtils.ensureRunningOnSameThread(packet, this, (PacketProcessor)this.server.packetProcessor());
+      super.handleCustomPayload(packet);
    }
 
    public void handleClientTickEnd(final ServerboundClientTickEndPacket packet) {

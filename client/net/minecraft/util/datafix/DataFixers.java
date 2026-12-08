@@ -3,15 +3,9 @@ package net.minecraft.util.datafix;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.mojang.datafixers.DSL;
-import com.mojang.datafixers.DataFix;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.datafixers.DataFixerBuilder;
-import com.mojang.datafixers.OpticFinder;
-import com.mojang.datafixers.TypeRewriteRule;
 import com.mojang.datafixers.schemas.Schema;
-import com.mojang.datafixers.types.Type;
-import com.mojang.datafixers.util.Pair;
-import com.mojang.serialization.Dynamic;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -27,7 +21,6 @@ import java.util.stream.Stream;
 import net.minecraft.SharedConstants;
 import net.minecraft.util.Util;
 import net.minecraft.util.datafix.fixes.AbstractArrowPickupFix;
-import net.minecraft.util.datafix.fixes.AddFieldFix;
 import net.minecraft.util.datafix.fixes.AddFlagIfNotPresentFix;
 import net.minecraft.util.datafix.fixes.AddNewChoices;
 import net.minecraft.util.datafix.fixes.AdvancementsFix;
@@ -81,6 +74,8 @@ import net.minecraft.util.datafix.fixes.ChunkStructuresTemplateRenameFix;
 import net.minecraft.util.datafix.fixes.ChunkTicketUnpackPosFix;
 import net.minecraft.util.datafix.fixes.ChunkToProtochunkFix;
 import net.minecraft.util.datafix.fixes.ColorlessShulkerEntityFix;
+import net.minecraft.util.datafix.fixes.CommandBlockBlockEntityCustomNameFix;
+import net.minecraft.util.datafix.fixes.CommandBlockMinecartCustomNameFix;
 import net.minecraft.util.datafix.fixes.ContainerBlockEntityLockPredicateFix;
 import net.minecraft.util.datafix.fixes.CopperGolemWeatherStateFix;
 import net.minecraft.util.datafix.fixes.CriteriaRenameFix;
@@ -90,6 +85,7 @@ import net.minecraft.util.datafix.fixes.DebugProfileLookingAtSplitFix;
 import net.minecraft.util.datafix.fixes.DebugProfileOverlayReferenceFix;
 import net.minecraft.util.datafix.fixes.DebugProfileRenameEntryFix;
 import net.minecraft.util.datafix.fixes.DecoratedPotFieldRenameFix;
+import net.minecraft.util.datafix.fixes.DefaultComponentSoundRemainderFix;
 import net.minecraft.util.datafix.fixes.DropChancesFormatFix;
 import net.minecraft.util.datafix.fixes.DropInvalidSignDataFix;
 import net.minecraft.util.datafix.fixes.DyeItemRenameFix;
@@ -144,6 +140,7 @@ import net.minecraft.util.datafix.fixes.FilteredSignsFix;
 import net.minecraft.util.datafix.fixes.FireResistantToDamageResistantComponentFix;
 import net.minecraft.util.datafix.fixes.FixProjectileStoredItem;
 import net.minecraft.util.datafix.fixes.FixWolfHealth;
+import net.minecraft.util.datafix.fixes.FluidRenameFix;
 import net.minecraft.util.datafix.fixes.FoodToConsumableFix;
 import net.minecraft.util.datafix.fixes.ForcePoiRebuild;
 import net.minecraft.util.datafix.fixes.ForcedChunkToTicketFix;
@@ -189,18 +186,18 @@ import net.minecraft.util.datafix.fixes.LevelDataGeneratorOptionsFix;
 import net.minecraft.util.datafix.fixes.LevelFlatGeneratorInfoFix;
 import net.minecraft.util.datafix.fixes.LevelLegacyWorldGenSettingsFix;
 import net.minecraft.util.datafix.fixes.LevelUUIDFix;
+import net.minecraft.util.datafix.fixes.LocatorBarIconStyleFix;
 import net.minecraft.util.datafix.fixes.LockComponentPredicateFix;
 import net.minecraft.util.datafix.fixes.LodestoneCompassComponentFix;
 import net.minecraft.util.datafix.fixes.MapBannerBlockPosFormatFix;
-import net.minecraft.util.datafix.fixes.MapColorComponentRemovalFix;
 import net.minecraft.util.datafix.fixes.MapIdFix;
 import net.minecraft.util.datafix.fixes.MemoryExpiryDataFix;
 import net.minecraft.util.datafix.fixes.MergeTerrainChunkStatusFix;
 import net.minecraft.util.datafix.fixes.MissingDimensionFix;
 import net.minecraft.util.datafix.fixes.MobEffectIdFix;
 import net.minecraft.util.datafix.fixes.MobSpawnerEntityIdentifiersFix;
+import net.minecraft.util.datafix.fixes.MoveNoiseBiomesFix;
 import net.minecraft.util.datafix.fixes.NamedEntityConvertUncheckedFix;
-import net.minecraft.util.datafix.fixes.NamedEntityWriteReadFix;
 import net.minecraft.util.datafix.fixes.NamespacedTypeRenameFix;
 import net.minecraft.util.datafix.fixes.NewVillageFix;
 import net.minecraft.util.datafix.fixes.ObjectiveRenderTypeFix;
@@ -243,6 +240,7 @@ import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.util.datafix.fixes.RemapChunkStatusFix;
 import net.minecraft.util.datafix.fixes.RemoveBlockEntityTagFix;
 import net.minecraft.util.datafix.fixes.RemoveBlockTransformerComponentFix;
+import net.minecraft.util.datafix.fixes.RemoveDataComponentFix;
 import net.minecraft.util.datafix.fixes.RemoveEmptyItemInBrushableBlockFix;
 import net.minecraft.util.datafix.fixes.RemoveGolemGossipFix;
 import net.minecraft.util.datafix.fixes.RenameEnchantmentsFix;
@@ -409,6 +407,9 @@ import net.minecraft.util.datafix.schemas.V4996_1;
 import net.minecraft.util.datafix.schemas.V4997;
 import net.minecraft.util.datafix.schemas.V5000;
 import net.minecraft.util.datafix.schemas.V501;
+import net.minecraft.util.datafix.schemas.V5116;
+import net.minecraft.util.datafix.schemas.V5121;
+import net.minecraft.util.datafix.schemas.V5123;
 import net.minecraft.util.datafix.schemas.V700;
 import net.minecraft.util.datafix.schemas.V701;
 import net.minecraft.util.datafix.schemas.V702;
@@ -432,7 +433,7 @@ public class DataFixers {
    private static final BiFunction<Integer, Schema, Schema> SAME_NAMESPACED = NamespacedSchema::new;
    private static final DataFixerBuilder.Result DATA_FIXER;
    private static final FileFixerUpper FILE_FIXER;
-   public static final int BLENDING_VERSION = 4997;
+   public static final int BLENDING_VERSION = 5122;
 
    private DataFixers() {
       super();
@@ -597,23 +598,8 @@ public class DataFixers {
       Schema v1488 = fixerUpper.addSchema(1488, V1488::new);
       fixerUpper.addFixer(LegacyBlockRenameFix.create(v1488, "Rename kelp/kelptop", createRenamer(ImmutableMap.of("minecraft:kelp_top", "minecraft:kelp", "minecraft:kelp", "minecraft:kelp_plant"))));
       fixerUpper.addFixer(ItemRenameFix.create(v1488, "Rename kelptop", createRenamer("minecraft:kelp_top", "minecraft:kelp")));
-      fixerUpper.addFixer(new NamedEntityWriteReadFix(v1488, true, "Command block block entity custom name fix", References.BLOCK_ENTITY, "minecraft:command_block") {
-         protected <T> Dynamic<T> fix(final Dynamic<T> input) {
-            return BlockEntityCustomNameToComponentFix.<T>fixTagCustomName(input);
-         }
-      });
-      fixerUpper.addFixer(new DataFix(v1488, false) {
-         protected TypeRewriteRule makeRule() {
-            Type<?> entityType = this.getInputSchema().getType(References.ENTITY);
-            OpticFinder<String> idFinder = DSL.fieldFinder("id", NamespacedSchema.namespacedString());
-            OpticFinder<?> customNameFinder = entityType.findField("CustomName");
-            OpticFinder<Pair<String, String>> componentFinder = DSL.typeFinder(this.getInputSchema().getType(References.TEXT_COMPONENT));
-            return this.fixTypeEverywhereTyped("Command block minecart custom name fix", entityType, (input) -> {
-               String id = (String)input.getOptional(idFinder).orElse("");
-               return !"minecraft:commandblock_minecart".equals(id) ? input : input.updateTyped(customNameFinder, (customName) -> customName.update(componentFinder, (pair) -> pair.mapSecond(LegacyComponentDataFixUtils::createTextComponentJson)));
-            });
-         }
-      });
+      fixerUpper.addFixer(new CommandBlockBlockEntityCustomNameFix(v1488));
+      fixerUpper.addFixer(new CommandBlockMinecartCustomNameFix(v1488, false));
       fixerUpper.addFixer(new IglooMetadataRemovalFix(v1488, false));
       Schema v1490 = fixerUpper.addSchema(1490, SAME_NAMESPACED);
       fixerUpper.addFixer(LegacyBlockRenameFix.create(v1490, "Rename melon_block", createRenamer("minecraft:melon_block", "minecraft:melon")));
@@ -917,9 +903,9 @@ public class DataFixers {
       Map<String, String> renamedCatCriteria = Map.of("minecraft:british", "minecraft:british_shorthair");
       fixerUpper.addFixer(new VariantRenameFix(v3097, "Rename british shorthair", References.ENTITY, "minecraft:cat", renamedCatCriteria));
       fixerUpper.addFixer(new CriteriaRenameFix(v3097, "Migrate cat variant advancement for british shorthair", "minecraft:husbandry/complete_catalogue", (s) -> (String)renamedCatCriteria.getOrDefault(s, s)));
-      Set var323 = Set.of("minecraft:unemployed", "minecraft:nitwit");
-      Objects.requireNonNull(var323);
-      fixerUpper.addFixer(new PoiTypeRemoveFix(v3097, "Remove unpopulated villager PoI types", var323::contains));
+      Set var327 = Set.of("minecraft:unemployed", "minecraft:nitwit");
+      Objects.requireNonNull(var327);
+      fixerUpper.addFixer(new PoiTypeRemoveFix(v3097, "Remove unpopulated villager PoI types", var327::contains));
       Schema v3108 = fixerUpper.addSchema(3108, SAME_NAMESPACED);
       fixerUpper.addFixer(new BlendingDataRemoveFromNetherEndFix(v3108));
       Schema v3201 = fixerUpper.addSchema(3201, SAME_NAMESPACED);
@@ -1145,8 +1131,8 @@ public class DataFixers {
       fixerUpper.addFixer(new AddNewChoices(v4421, "Added Happy Ghast", References.ENTITY));
       Schema v4424 = fixerUpper.addSchema(4424, SAME_NAMESPACED);
       fixerUpper.addFixer(new FeatureFlagRemoveFix(v4424, "Remove Locator Bar experimental feature flag", Set.of("minecraft:locator_bar")));
-      fixerUpper.addFixer(new AddFieldFix(v4424, References.PLAYER, "style", (field) -> field.createString("minecraft:default"), new String[]{"locator_bar_icon"}));
-      fixerUpper.addFixer(new AddFieldFix(v4424, References.ENTITY, "style", (field) -> field.createString("minecraft:default"), new String[]{"locator_bar_icon"}));
+      fixerUpper.addFixer(new LocatorBarIconStyleFix(v4424, References.PLAYER));
+      fixerUpper.addFixer(new LocatorBarIconStyleFix(v4424, References.ENTITY));
       Schema v4531 = fixerUpper.addSchema(4531, V4531::new);
       fixerUpper.addFixer(new AddNewChoices(v4531, "Added Copper Golem", References.ENTITY));
       Schema v4532 = fixerUpper.addSchema(4532, V4532::new);
@@ -1214,16 +1200,12 @@ public class DataFixers {
       fixerUpper.addFixer(new RemoveBlockEntityTagFix(v4885, Set.of("minecraft:bed")));
       Schema v4888 = fixerUpper.addSchema(4888, SAME_NAMESPACED);
       fixerUpper.addFixer(new RenameNameplateToNameTagFix(v4888));
-      Schema v4892 = fixerUpper.addSchema(4892, SAME_NAMESPACED);
-      fixerUpper.addFixer(new OptionsForceDefaultGraphicsApiFix(v4892));
       Schema v4899 = fileFixerUpper.addSchema(fixerUpper, 4899, SAME_NAMESPACED);
       fileFixerUpper.addFixer(new ReenableSpectatorsGenerateChunksInHardcoreWorldsFileFix(v4899));
       Schema v4996 = fixerUpper.addSchema(4996, V4996::new);
       fixerUpper.addFixer(new PotDecorationsComponentUnflatteningFix(v4996));
       Schema v4996_1 = fixerUpper.addSchema(4996, 1, V4996_1::new);
       fixerUpper.addFixer(new PotDecorationsBlockEntityUnflatteningFix(v4996_1));
-      Schema blendingSchema = fixerUpper.addSchema(4997, SAME_NAMESPACED);
-      fixerUpper.addFixer(new BlendingDataFix(blendingSchema));
       Schema v4997 = fixerUpper.addSchema(4997, V4997::new);
       fixerUpper.addFixer(new AddNewChoices(v4997, "Added Poplar Boat and Poplar Chest Boat", References.ENTITY));
       Schema v5000 = fixerUpper.addSchema(5000, V5000::new);
@@ -1238,7 +1220,7 @@ public class DataFixers {
       fixerUpper.addFixer(new SwingAnimationComponentSplitFix(v5007));
       Schema v5008 = fixerUpper.addSchema(5008, SAME_NAMESPACED);
       fixerUpper.addFixer(new ExplorerMapItemFix(v5008));
-      fixerUpper.addFixer(new MapColorComponentRemovalFix(v5008));
+      fixerUpper.addFixer(new RemoveDataComponentFix(v5008, "MapColorComponentRemovalFix", "minecraft:map_color"));
       Schema v5009 = fixerUpper.addSchema(5009, SAME_NAMESPACED);
       fixerUpper.addFixer(new BlendingDataNoValueHeightFix(v5009));
       Schema v5012 = fixerUpper.addSchema(5012, SAME_NAMESPACED);
@@ -1249,6 +1231,20 @@ public class DataFixers {
       fixerUpper.addFixer(new RemoveBlockTransformerComponentFix(v5014));
       Schema v5016 = fixerUpper.addSchema(5016, SAME_NAMESPACED);
       fixerUpper.addFixer(new UnfilledBuriedTreasureMapFix(v5016));
+      Schema v5116 = fixerUpper.addSchema(5116, V5116::new);
+      fixerUpper.addFixer(new MoveNoiseBiomesFix(v5116));
+      Schema v5117 = fixerUpper.addSchema(5117, SAME_NAMESPACED);
+      fixerUpper.addFixer(new OptionsForceDefaultGraphicsApiFix(v5117));
+      Schema v5121 = fixerUpper.addSchema(5121, V5121::new);
+      fixerUpper.addFixer(new AddNewChoices(v5121, "Added Frostbite", References.ENTITY));
+      fixerUpper.addFixer(new OptionsRenameFieldFix(v5121, false, "Rename socialInteractions setting", "key_key.socialInteractions", "key_key.otherPlayers"));
+      Schema blendingSchema = fixerUpper.addSchema(5122, SAME_NAMESPACED);
+      fixerUpper.addFixer(new BlendingDataFix(blendingSchema));
+      Schema v5123 = fixerUpper.addSchema(5123, V5123::new);
+      fixerUpper.addFixer(new WriteAndReadFix(v5123, "Add fluid name type and move things to schema", References.CHUNK));
+      fixerUpper.addFixer(FluidRenameFix.create(v5123, "Remove flowing fluid types fix", createRenamer(Map.of("minecraft:flowing_water", "minecraft:water", "minecraft:flowing_lava", "minecraft:lava"))));
+      Schema v5125 = fixerUpper.addSchema(5125, SAME_NAMESPACED);
+      fixerUpper.addFixer(new DefaultComponentSoundRemainderFix(v5125));
    }
 
    private static UnaryOperator<String> createRenamerNoNamespace(final Map<String, String> map) {

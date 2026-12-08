@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.device.DeviceFeatures;
 import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.device.DeviceLimits;
 import com.mojang.renderpearl.api.device.HintsAndWorkarounds;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
@@ -19,6 +20,7 @@ import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
 import com.mojang.renderpearl.backend.api.GpuSurfaceBackend;
 import com.mojang.renderpearl.backend.vulkan.checkpoints.CheckpointExtension;
 import com.mojang.renderpearl.backend.vulkan.init.FeatureSet;
+import com.mojang.renderpearl.util.PlatformUtil;
 import it.unimi.dsi.fastutil.ints.IntIntPair;
 import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
@@ -29,7 +31,6 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import net.minecraft.util.Util;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.util.vma.Vma;
@@ -57,6 +58,7 @@ public class VulkanDevice implements GpuDeviceBackend {
    private final FeatureSet enabledFeatures;
    private final VulkanCommandEncoder commandEncoder;
    private final CheckpointExtension checkpointExtension;
+   private final RenderPassCache renderPassCache;
 
    public VulkanDevice(final VulkanInstance instance, final VulkanPhysicalDevice physicalDevice, final FeatureSet enabledFeatureSet, final VkDevice vkDevice, final long vma, final CheckpointExtension checkpointExtension) {
       super();
@@ -65,6 +67,7 @@ public class VulkanDevice implements GpuDeviceBackend {
       this.vma = vma;
       this.enabledFeatures = enabledFeatureSet;
       this.checkpointExtension = checkpointExtension;
+      this.renderPassCache = new RenderPassCache(this);
       Set<String> extensionNames = new HashSet();
 
       for(String name : instance.getEnabledExtensions()) {
@@ -78,7 +81,8 @@ public class VulkanDevice implements GpuDeviceBackend {
       VkPhysicalDeviceLimits limits = physicalDevice.vkPhysicalDeviceProperties().limits();
       VkPhysicalDeviceVulkan11Properties vk11Properties = physicalDevice.vkPhysicalDeviceVulkan11Properties();
       int indirectDrawCount = Integer.compareUnsigned(limits.maxDrawIndirectCount(), 2147483647) > 0 ? 2147483647 : limits.maxDrawIndirectCount();
-      this.deviceInfo = new DeviceInfo(physicalDevice.deviceName(), physicalDevice.vendorName(), physicalDevice.driverInfo(), true, "Vulkan", limits.timestampPeriod(), new DeviceLimits((int)limits.maxSamplerAnisotropy(), (int)limits.minUniformBufferOffsetAlignment(), limits.maxImageDimension2D(), vk11Properties.maxMemoryAllocationSize() < 0L ? 9223372036854775807L : vk11Properties.maxMemoryAllocationSize(), physicalDevice.vkPhysicalDeviceMultiDrawPropertiesEXT().maxMultiDrawCount() < 0 ? 2147483647 : physicalDevice.vkPhysicalDeviceMultiDrawPropertiesEXT().maxMultiDrawCount(), limits.maxColorAttachments(), indirectDrawCount), new DeviceFeatures(enabledFeatureSet.contains(VulkanFeatureSets.WIREFRAME_FEATURESET), true, enabledFeatureSet.contains(VulkanFeatureSets.MULTI_DRAW_FEATURESET), false, true, true, true, true), Collections.unmodifiableSet(extensionNames), new HintsAndWorkarounds(false, false, Util.isAppleSiliconMac(physicalDevice.deviceName()), false), physicalDevice.deviceType());
+      int maxTexelBufferElements = Integer.compareUnsigned(limits.maxTexelBufferElements(), 2147483647) > 0 ? 2147483647 : limits.maxTexelBufferElements();
+      this.deviceInfo = new DeviceInfo(physicalDevice.deviceName(), physicalDevice.vendorName(), physicalDevice.driverInfo(), true, "Vulkan", limits.timestampPeriod(), new DeviceLimits((int)limits.maxSamplerAnisotropy(), (int)limits.minUniformBufferOffsetAlignment(), limits.maxImageDimension2D(), vk11Properties.maxMemoryAllocationSize() < 0L ? 9223372036854775807L : vk11Properties.maxMemoryAllocationSize(), physicalDevice.vkPhysicalDeviceMultiDrawPropertiesEXT().maxMultiDrawCount() < 0 ? 2147483647 : physicalDevice.vkPhysicalDeviceMultiDrawPropertiesEXT().maxMultiDrawCount(), indirectDrawCount, maxTexelBufferElements), new DeviceFeatures(D3D12GpuSurface.available(vkDevice.getPhysicalDevice(), enabledFeatureSet), enabledFeatureSet.contains(VulkanFeatureSets.WIREFRAME_FEATURESET), true, enabledFeatureSet.contains(VulkanFeatureSets.MULTI_DRAW_FEATURESET), false, true, true, true, true), Collections.unmodifiableSet(extensionNames), new HintsAndWorkarounds(false, false, PlatformUtil.isAppleSiliconMac(physicalDevice.deviceName()), false), physicalDevice.deviceType());
       IntIntPair graphicsQueueFamily = physicalDevice.graphicsQueueFamilyAndIndex();
 
       assert graphicsQueueFamily != null;
@@ -104,6 +108,7 @@ public class VulkanDevice implements GpuDeviceBackend {
    }
 
    public void close() {
+      this.renderPassCache.destroy();
       this.checkpointExtension.close();
       this.commandEncoder.destroy();
       Vma.vmaDestroyAllocator(this.vma);
@@ -139,8 +144,16 @@ public class VulkanDevice implements GpuDeviceBackend {
       return this.vma;
    }
 
-   public GpuSurfaceBackend createSurface(final long windowHandle, final BooleanSupplier isIconified) {
-      return new VulkanGpuSurface(this, windowHandle);
+   public GpuSurfaceBackend createSurface(final long windowHandle, final BooleanSupplier isIconified, final boolean dxgi) {
+      if (dxgi) {
+         if (!this.deviceInfo.features().dxgiSurface()) {
+            throw new IllegalArgumentException("DXGI surface unavailable");
+         } else {
+            return new D3D12GpuSurface(this, windowHandle);
+         }
+      } else {
+         return new VulkanGpuSurface(this, windowHandle);
+      }
    }
 
    public VulkanCommandEncoder createCommandEncoder() {
@@ -198,7 +211,7 @@ public class VulkanDevice implements GpuDeviceBackend {
       return this.instance.debug().enabled();
    }
 
-   public BackendRenderPipeline.Pending compilePipeline(final BackendRenderPipeline.CreateInfo pipelineCreateInfo) {
+   public BackendRenderPipeline.Pending compilePipeline(final CompiledRenderPipeline.CreateInfo pipelineCreateInfo) {
       VulkanRenderPipeline pipeline = VulkanRenderPipeline.compile(this, pipelineCreateInfo);
       return () -> pipeline;
    }
@@ -251,5 +264,9 @@ public class VulkanDevice implements GpuDeviceBackend {
 
    public CheckpointExtension checkpointExtension() {
       return this.checkpointExtension;
+   }
+
+   public RenderPassCache renderpassCache() {
+      return this.renderPassCache;
    }
 }

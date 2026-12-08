@@ -1,6 +1,7 @@
 package net.minecraft.client.resources.model.cuboid;
 
 import com.mojang.math.Quadrant;
+import java.util.BitSet;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -28,7 +29,9 @@ public class ItemModelGenerator implements UnbakedModel {
    private static final TextureSlots.Data TEXTURE_SLOTS = (new TextureSlots.Data.Builder()).addReference("particle", "layer0").build();
    private static final CuboidFace.UVs SOUTH_FACE_UVS = new CuboidFace.UVs(0.0F, 0.0F, 16.0F, 16.0F);
    private static final CuboidFace.UVs NORTH_FACE_UVS = new CuboidFace.UVs(16.0F, 0.0F, 0.0F, 16.0F);
-   private static final float UV_SHRINK = 0.1F;
+   private static final float UV_SHRINK = 0.01F;
+   private static final float NORTH_AND_SOUTH_FACE_INSET = 0.01F;
+   private static final float LAYER_OFFSET = 0.001F;
 
    public ItemModelGenerator() {
       super();
@@ -78,81 +81,86 @@ public class ItemModelGenerator implements UnbakedModel {
       }
    }
 
-   private static void bakeExtrudedSprite(final QuadCollection.Builder builder, final ModelBaker.Interner interner, final ModelState modelState, final BakedQuad.MaterialInfo materialInfo) {
-      Vector3f from = new Vector3f(0.0F, 0.0F, 7.5F);
-      Vector3f to = new Vector3f(16.0F, 16.0F, 8.5F);
+   private static void bakeExtrudedSprite(final QuadCollection.Builder builder, final ModelBaker.Interner interner, final ModelState modelState, final BakedQuad.MaterialInfo materialInfo, final int layerIndex) {
+      Vector3f from = new Vector3f(0.0F, 0.0F, 7.51F);
+      Vector3f to = new Vector3f(16.0F, 16.0F, 8.49F);
       builder.addUnculledFace(FaceBakery.bakeQuad(interner, from, to, SOUTH_FACE_UVS, Quadrant.R0, materialInfo, Direction.SOUTH, modelState, (CuboidRotation)null));
       builder.addUnculledFace(FaceBakery.bakeQuad(interner, from, to, NORTH_FACE_UVS, Quadrant.R0, materialInfo, Direction.NORTH, modelState, (CuboidRotation)null));
-      bakeSideFaces(builder, interner, modelState, materialInfo);
+      bakeSideFaces(builder, interner, modelState, materialInfo, layerIndex);
    }
 
-   private static void bakeSideFaces(final QuadCollection.Builder builder, final ModelBaker.Interner interner, final ModelState modelState, final BakedQuad.MaterialInfo materialInfo) {
+   private static void bakeSideFaces(final QuadCollection.Builder builder, final ModelBaker.Interner interner, final ModelState modelState, final BakedQuad.MaterialInfo materialInfo, final int layerIndex) {
       SpriteContents sprite = materialInfo.sprite().contents();
       float xScale = 16.0F / (float)sprite.width();
       float yScale = 16.0F / (float)sprite.height();
       Vector3f from = new Vector3f();
       Vector3f to = new Vector3f();
+      float layerOffset = 0.001F * (float)layerIndex;
+      float minZ = 7.5F - layerOffset;
+      float maxZ = 8.5F + layerOffset;
 
       for(SideFace sideFace : getSideFaces(sprite)) {
-         float x = (float)sideFace.x();
-         float y = (float)sideFace.y();
          SideDirection sideDirection = sideFace.facing();
-         float u0 = x + 0.1F;
-         float u1 = x + 1.0F - 0.1F;
+         float startX = (float)sideFace.startX();
+         float startY = (float)sideFace.startY();
+         float endX = (float)sideFace.endX();
+         float endY = (float)sideFace.endY();
+         float u0 = startX + 0.01F;
+         float u1 = endX + 1.0F - 0.01F;
          float v0;
          float v1;
          if (sideDirection.isHorizontal()) {
-            v0 = y + 0.1F;
-            v1 = y + 1.0F - 0.1F;
+            v0 = startY + 0.01F;
+            v1 = endY + 1.0F - 0.01F;
          } else {
-            v0 = y + 1.0F - 0.1F;
-            v1 = y + 0.1F;
+            v0 = endY + 1.0F - 0.01F;
+            v1 = startY + 0.01F;
          }
 
-         float startX = x;
-         float startY = y;
-         float endX = x;
-         float endY = y;
          switch (sideDirection.ordinal()) {
             case 0:
-               endX = x + 1.0F;
+               ++endX;
                break;
             case 1:
-               endX = x + 1.0F;
-               startY = y + 1.0F;
-               endY = y + 1.0F;
+               ++endX;
+               ++startY;
+               ++endY;
                break;
             case 2:
-               endY = y + 1.0F;
+               ++endY;
                break;
             case 3:
-               startX = x + 1.0F;
-               endX = x + 1.0F;
-               endY = y + 1.0F;
+               ++startX;
+               ++endX;
+               ++endY;
          }
 
          startX *= xScale;
          endX *= xScale;
          startY *= yScale;
          endY *= yScale;
+         startX -= (float)sideDirection.direction.getStepX() * layerOffset;
+         endX -= (float)sideDirection.direction.getStepX() * layerOffset;
+         startY -= (float)sideDirection.direction.getStepY() * layerOffset;
+         endY -= (float)sideDirection.direction.getStepY() * layerOffset;
          startY = 16.0F - startY;
          endY = 16.0F - endY;
          switch (sideDirection.ordinal()) {
             case 0:
-               from.set(startX, startY, 7.5F);
-               to.set(endX, startY, 8.5F);
+               from.set(startX, startY, minZ);
+               to.set(endX, startY, maxZ);
                break;
             case 1:
-               from.set(startX, endY, 7.5F);
-               to.set(endX, endY, 8.5F);
+               from.set(startX, endY, minZ);
+               to.set(endX, endY, maxZ);
                break;
             case 2:
-               from.set(startX, startY, 7.5F);
-               to.set(startX, endY, 8.5F);
+               from.set(startX, startY, minZ);
+               to.set(startX, endY, maxZ);
                break;
             case 3:
-               from.set(endX, startY, 7.5F);
-               to.set(endX, endY, 8.5F);
+               from.set(endX, startY, minZ);
+               to.set(endX, endY, maxZ);
                break;
             default:
                throw new UnsupportedOperationException();
@@ -164,32 +172,76 @@ public class ItemModelGenerator implements UnbakedModel {
 
    }
 
-   private static Collection<SideFace> getSideFaces(final SpriteContents sprite) {
+   private static List<SideFace> getSideFaces(final SpriteContents sprite) {
       int width = sprite.width();
       int height = sprite.height();
       Set<SideFace> sideFaces = new HashSet();
+      FaceBuilder topFace = new FaceBuilder(ItemModelGenerator.SideDirection.UP, sideFaces);
+      FaceBuilder bottomFace = new FaceBuilder(ItemModelGenerator.SideDirection.DOWN, sideFaces);
+      FaceBuilder leftFace = new FaceBuilder(ItemModelGenerator.SideDirection.LEFT, sideFaces);
+      FaceBuilder rightFace = new FaceBuilder(ItemModelGenerator.SideDirection.RIGHT, sideFaces);
+      BitSet leftEdges = new BitSet(width * height);
+      BitSet rightEdges = new BitSet(width * height);
       sprite.getUniqueFrames().forEach((frame) -> {
-         for(int y = 0; y < height; ++y) {
-            for(int x = 0; x < width; ++x) {
-               boolean thisOpaque = !isTransparent(sprite, frame, x, y, width, height);
+         leftEdges.clear();
+         rightEdges.clear();
+         addTopAndBottomFaces(sprite, frame, topFace, bottomFace, leftEdges, rightEdges);
+         addLeftAndRightFaces(sprite, leftFace, rightFace, leftEdges, rightEdges);
+      });
+      return List.copyOf(sideFaces);
+   }
+
+   private static void addTopAndBottomFaces(final SpriteContents sprite, final int frame, final FaceBuilder topFace, final FaceBuilder bottomFace, final BitSet leftEdges, final BitSet rightEdges) {
+      int width = sprite.width();
+      int height = sprite.height();
+
+      for(int y = 0; y < height; ++y) {
+         boolean leftOpaque = false;
+
+         for(int x = 0; x < width; ++x) {
+            boolean thisOpaque = !isTransparent(sprite, frame, x, y, width, height);
+            topFace.markEdge(x, y, thisOpaque && isNeighborTransparent(ItemModelGenerator.SideDirection.UP, sprite, frame, x, y, width, height));
+            bottomFace.markEdge(x, y, thisOpaque && isNeighborTransparent(ItemModelGenerator.SideDirection.DOWN, sprite, frame, x, y, width, height));
+            if (leftOpaque != thisOpaque) {
                if (thisOpaque) {
-                  checkTransition(ItemModelGenerator.SideDirection.UP, sideFaces, sprite, frame, x, y, width, height);
-                  checkTransition(ItemModelGenerator.SideDirection.DOWN, sideFaces, sprite, frame, x, y, width, height);
-                  checkTransition(ItemModelGenerator.SideDirection.LEFT, sideFaces, sprite, frame, x, y, width, height);
-                  checkTransition(ItemModelGenerator.SideDirection.RIGHT, sideFaces, sprite, frame, x, y, width, height);
+                  leftEdges.set(x + y * width);
+               } else {
+                  rightEdges.set(x - 1 + y * width);
                }
+
+               leftOpaque = thisOpaque;
             }
          }
 
-      });
-      return sideFaces;
-   }
+         if (leftOpaque) {
+            rightEdges.set(width - 1 + y * width);
+         }
 
-   private static void checkTransition(final SideDirection facing, final Set<SideFace> sideFaces, final SpriteContents sprite, final int frame, final int x, final int y, final int width, final int height) {
-      if (isTransparent(sprite, frame, x - facing.direction.getStepX(), y - facing.direction.getStepY(), width, height)) {
-         sideFaces.add(new SideFace(facing, x, y));
+         topFace.flush();
+         bottomFace.flush();
       }
 
+   }
+
+   private static void addLeftAndRightFaces(final SpriteContents sprite, final FaceBuilder leftFace, final FaceBuilder rightFace, final BitSet leftEdges, final BitSet rightEdges) {
+      int width = sprite.width();
+      int height = sprite.height();
+
+      for(int x = 0; x < width; ++x) {
+         for(int y = 0; y < height; ++y) {
+            int index = x + y * width;
+            leftFace.markEdge(x, y, leftEdges.get(index));
+            rightFace.markEdge(x, y, rightEdges.get(index));
+         }
+
+         leftFace.flush();
+         rightFace.flush();
+      }
+
+   }
+
+   private static boolean isNeighborTransparent(final SideDirection facing, final SpriteContents sprite, final int frame, final int x, final int y, final int width, final int height) {
+      return isTransparent(sprite, frame, x - facing.direction.getStepX(), y - facing.direction.getStepY(), width, height);
    }
 
    private static boolean isTransparent(final SpriteContents sprite, final int frame, final int x, final int y, final int width, final int height) {
@@ -222,7 +274,43 @@ public class ItemModelGenerator implements UnbakedModel {
       }
    }
 
-   private static record SideFace(SideDirection facing, int x, int y) {
+   private static class FaceBuilder {
+      private final SideDirection direction;
+      private final Collection<SideFace> output;
+      private int startX;
+      private int startY;
+      private int length;
+
+      private FaceBuilder(final SideDirection direction, final Collection<SideFace> output) {
+         super();
+         this.direction = direction;
+         this.output = output;
+      }
+
+      public void markEdge(final int x, final int y, final boolean edge) {
+         if (edge) {
+            if (this.length == 0) {
+               this.startX = x;
+               this.startY = y;
+            }
+
+            ++this.length;
+         } else {
+            this.flush();
+         }
+
+      }
+
+      public void flush() {
+         if (this.length != 0) {
+            boolean horizontal = this.direction.isHorizontal();
+            this.output.add(new SideFace(this.direction, this.startX, this.startY, horizontal ? this.startX + this.length - 1 : this.startX, horizontal ? this.startY : this.startY + this.length - 1));
+            this.length = 0;
+         }
+      }
+   }
+
+   private static record SideFace(SideDirection facing, int startX, int startY, int endX, int endY) {
       private SideFace {
          super();
       }
@@ -236,7 +324,7 @@ public class ItemModelGenerator implements UnbakedModel {
       public QuadCollection compute(final ModelBaker modelBakery) {
          QuadCollection.Builder builder = new QuadCollection.Builder();
          BakedQuad.MaterialInfo materialInfo = modelBakery.interner().materialInfo(BakedQuad.MaterialInfo.of(this.material, this.material.sprite().transparency(), this.layerIndex, (Direction)null, 0));
-         ItemModelGenerator.bakeExtrudedSprite(builder, modelBakery.interner(), this.modelState, materialInfo);
+         ItemModelGenerator.bakeExtrudedSprite(builder, modelBakery.interner(), this.modelState, materialInfo, this.layerIndex);
          return builder.build();
       }
    }

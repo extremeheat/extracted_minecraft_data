@@ -28,7 +28,9 @@ import java.util.Map;
 import java.util.Objects;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.RealmsButton;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.tabs.LoadingTab;
 import net.minecraft.client.gui.components.tabs.MenuTabBar;
@@ -40,7 +42,6 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.realms.RealmsScreen;
@@ -99,14 +100,14 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
       }
 
       Component loadingTitle = Component.translatable("mco.configure.world.loading");
-      this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width).addTabs(new LoadingTab(this.getFont(), RealmsWorldsTab.TITLE, loadingTitle), new LoadingTab(this.getFont(), RealmsPlayersTab.TITLE, loadingTitle), new LoadingTab(this.getFont(), RealmsSubscriptionTab.TITLE, loadingTitle), new LoadingTab(this.getFont(), RealmsSettingsTab.TITLE, loadingTitle)).build();
+      this.tabNavigationBar = MenuTabBar.builder(this.tabManager, this.width).addTab(RealmsWorldsTab.TITLE, new LoadingTab(this.getFont(), loadingTitle)).addTab(RealmsPlayersTab.TITLE, new LoadingTab(this.getFont(), loadingTitle)).addTab(RealmsSubscriptionTab.TITLE, new LoadingTab(this.getFont(), loadingTitle)).addTab(RealmsSettingsTab.TITLE, new LoadingTab(this.getFont(), loadingTitle)).build();
       this.tabNavigationBar.setTabActiveState(3, false);
       this.addRenderableWidget(this.tabNavigationBar);
       LinearLayout footer = (LinearLayout)this.layout.addToFooter(LinearLayout.horizontal().spacing(8));
-      this.playButton = (Button)footer.addChild(Button.builder(PLAY_TEXT, (button) -> {
+      this.playButton = (Button)footer.addChild(new RealmsButton(0, 0, 150, 20, PLAY_TEXT, (button) -> {
          this.onClose();
          RealmsMainScreen.play(this.serverData, this);
-      }).width(150).build());
+      }));
       this.playButton.active = false;
       footer.addChild(Button.builder(CommonComponents.GUI_BACK, (button) -> this.onClose()).build());
       this.layout.visitWidgets((button) -> {
@@ -172,9 +173,9 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
 
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int xm, final int ym, final float a) {
-      super.extractRenderState(graphics, xm, ym, a);
-      graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
+      graphics.blit(GuiPipeline.TEXTURED, Screen.FOOTER_SEPARATOR, 0, this.height - this.layout.getFooterHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
    }
 
    public boolean keyPressed(final KeyEvent event) {
@@ -182,7 +183,7 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
    }
 
    protected void extractMenuBackground(final GuiGraphicsExtractor graphics) {
-      graphics.blit(RenderPipelines.GUI_TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
+      graphics.blit(GuiPipeline.TEXTURED, CreateWorldScreen.TAB_HEADER_BACKGROUND, 0, 0, 0.0F, 0.0F, this.width, this.layout.getHeaderHeight(), 16, 16);
       this.extractMenuBackground(graphics, 0, this.layout.getHeaderHeight(), this.width, this.height);
    }
 
@@ -258,7 +259,7 @@ public class RealmsConfigureWorldScreen extends RealmsScreen {
             this.removeWidget(this.tabNavigationBar);
          }
 
-         this.tabNavigationBar = (MenuTabBar)this.addRenderableWidget(MenuTabBar.builder(this.tabManager, this.width).addTabs(new RealmsWorldsTab(this, (Minecraft)Objects.requireNonNull(this.minecraft), this.serverData), new RealmsPlayersTab(this, this.minecraft, this.serverData), new RealmsSubscriptionTab(this, this.minecraft, this.serverData, this.subscription), new RealmsSettingsTab(this, this.minecraft, this.serverData, this.tierConfiguration, this.regionServiceQuality)).build());
+         this.tabNavigationBar = (MenuTabBar)this.addRenderableWidget(MenuTabBar.builder(this.tabManager, this.width).addTab(RealmsWorldsTab.TITLE, new RealmsWorldsTab(this, (Minecraft)Objects.requireNonNull(this.minecraft), this.serverData)).addTab(RealmsPlayersTab.TITLE, new RealmsPlayersTab(this, this.minecraft, this.serverData)).addTab(RealmsSubscriptionTab.TITLE, new RealmsSubscriptionTab(this, this.minecraft, this.serverData, this.subscription)).addTab(RealmsSettingsTab.TITLE, new RealmsSettingsTab(this, this.minecraft, this.serverData, this.tierConfiguration, this.regionServiceQuality)).build());
          this.setFocused(this.tabNavigationBar);
          if (focusedTabIndex != -1) {
             this.tabNavigationBar.selectTab(focusedTabIndex, false);

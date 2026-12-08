@@ -76,6 +76,34 @@ public class BiomeDefaultFeatures {
       builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, CavePlacements.UNDERWATER_MAGMA);
    }
 
+   public static void addIceCaveOres(final BiomeGenerationSettings.Builder builder) {
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ORE_TUFF);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_COAL_UPPER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_COAL_LOWER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_IRON_UPPER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_IRON_MIDDLE);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_IRON_SMALL);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_GOLD);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_GOLD_LOWER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_REDSTONE);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_REDSTONE_LOWER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_DIAMOND);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_DIAMOND_MEDIUM);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_DIAMOND_LARGE);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_DIAMOND_BURIED);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_LAPIS);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_LAPIS_BURIED);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_COPPER);
+   }
+
+   public static void addIceCaveUndergroundVariety(final BiomeGenerationSettings.Builder builder) {
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_GRAVEL);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_DIORITE_UPPER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_DIORITE_LOWER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_ANDESITE_UPPER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ICE_CAVE_ORE_ANDESITE_LOWER);
+   }
+
    public static void addExtraGold(final BiomeGenerationSettings.Builder builder) {
       builder.addFeature(GenerationStep.Decoration.UNDERGROUND_ORES, OrePlacements.ORE_GOLD_EXTRA);
    }
@@ -183,6 +211,14 @@ public class BiomeDefaultFeatures {
       builder.addFeature(GenerationStep.Decoration.LAKES, MiscOverworldPlacements.SULFUR_POOL);
       builder.addFeature(GenerationStep.Decoration.UNDERGROUND_DECORATION, CavePlacements.SULFUR_SPIKE_CLUSTER);
       builder.addFeature(GenerationStep.Decoration.UNDERGROUND_DECORATION, CavePlacements.SULFUR_SPIKE);
+   }
+
+   public static void addIceCavesFeatures(final BiomeGenerationSettings.Builder builder) {
+      builder.addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS, CavePlacements.LARGE_ICICLE);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_DECORATION, CavePlacements.SNOW_LAYERS);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_DECORATION, CavePlacements.ICE_CRYSTALS);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_DECORATION, CavePlacements.ICICLE_CLUSTER);
+      builder.addFeature(GenerationStep.Decoration.UNDERGROUND_DECORATION, CavePlacements.ICE_CREVASSE);
    }
 
    public static void addLushCavesSpecialOres(final BiomeGenerationSettings.Builder builder) {

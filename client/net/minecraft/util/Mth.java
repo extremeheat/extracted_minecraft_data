@@ -30,13 +30,18 @@ public class Mth {
    public static final Vector3fc Z_AXIS = new Vector3f(0.0F, 0.0F, 1.0F);
    private static final int SIN_QUANTIZATION = 65536;
    private static final int SIN_MASK = 65535;
-   private static final int COS_OFFSET = 16384;
+   private static final int QUADRANT_OFFSET = 16384;
+   private static final double COS_OFFSET = 16384.0;
    private static final double SIN_SCALE = 10430.378350470453;
    private static final float[] SIN = (float[])Util.make(new float[65536], (sin) -> {
       for(int i = 0; i < sin.length; ++i) {
          sin[i] = (float)Math.sin((double)i / 10430.378350470453);
       }
 
+      sin[0] = 0.0F;
+      sin[16384] = 1.0F;
+      sin['\u8000'] = 0.0F;
+      sin['\uc000'] = -1.0F;
    });
    private static final int[] MULTIPLY_DE_BRUIJN_BIT_POSITION = new int[]{0, 1, 28, 2, 29, 14, 24, 3, 30, 22, 20, 15, 25, 17, 4, 8, 31, 27, 13, 23, 21, 19, 16, 7, 26, 12, 18, 6, 11, 5, 10, 9};
    private static final double ONE_SIXTH = 0.16666666666666666;
@@ -51,11 +56,11 @@ public class Mth {
    }
 
    public static float sin(final double i) {
-      return SIN[(int)((long)(i * 10430.378350470453) & 65535L)];
+      return i >= 0.0 ? SIN[(int)((long)(i * 10430.378350470453 + 0.5) & 65535L)] : -SIN[(int)((long)(-i * 10430.378350470453 + 0.5) & 65535L)];
    }
 
    public static float cos(final double i) {
-      return SIN[(int)((long)(i * 10430.378350470453 + 16384.0) & 65535L)];
+      return i >= 0.0 ? SIN[(int)((long)(i * 10430.378350470453 + 16384.0 + 0.5) & 65535L)] : SIN[(int)((long)(-i * 10430.378350470453 + 16384.0 + 0.5) & 65535L)];
    }
 
    public static float sqrt(final float x) {
@@ -92,22 +97,6 @@ public class Mth {
 
    public static long ceilLong(final double v) {
       return (long)Math.ceil(v);
-   }
-
-   public static int clamp(final int value, final int min, final int max) {
-      return Math.min(Math.max(value, min), max);
-   }
-
-   public static long clamp(final long value, final long min, final long max) {
-      return Math.min(Math.max(value, min), max);
-   }
-
-   public static float clamp(final float value, final float min, final float max) {
-      return value < min ? min : Math.min(value, max);
-   }
-
-   public static double clamp(final double value, final double min, final double max) {
-      return value < min ? min : Math.min(value, max);
    }
 
    public static double clampedLerp(final double factor, final double min, final double max) {
@@ -265,13 +254,13 @@ public class Mth {
 
    public static float rotateIfNecessary(final float baseAngle, final float targetAngle, final float maxAngleDiff) {
       float deltaAngle = degreesDifference(baseAngle, targetAngle);
-      float deltaAngleClamped = clamp(deltaAngle, -maxAngleDiff, maxAngleDiff);
+      float deltaAngleClamped = Math.clamp(deltaAngle, -maxAngleDiff, maxAngleDiff);
       return targetAngle - deltaAngleClamped;
    }
 
    public static float approach(final float current, final float target, float increment) {
       increment = abs(increment);
-      return current < target ? clamp(current + increment, current, target) : clamp(current - increment, target, current);
+      return current < target ? Math.clamp(current + increment, current, target) : Math.clamp(current - increment, target, current);
    }
 
    public static float approachDegrees(final float current, final float target, final float increment) {
@@ -518,7 +507,7 @@ public class Mth {
             throw new RuntimeException("Something went wrong when converting from HSV to RGB. Input was " + hue + ", " + saturation + ", " + value);
       }
 
-      return ARGB.color(alpha, clamp((int)(red * 255.0F), 0, 255), clamp((int)(green * 255.0F), 0, 255), clamp((int)(blue * 255.0F), 0, 255));
+      return ARGB.color(alpha, Math.clamp((long)((int)(red * 255.0F)), 0, 255), Math.clamp((long)((int)(green * 255.0F)), 0, 255), Math.clamp((long)((int)(blue * 255.0F)), 0, 255));
    }
 
    public static int murmurHash3Mixer(int hash) {
@@ -742,7 +731,7 @@ public class Mth {
       } else if (stepSize < 1) {
          throw new IllegalArgumentException(String.format(Locale.ROOT, "step size expected to be >= 1, was %d", stepSize));
       } else {
-         int clampedOrigin = clamp(origin, lowerBound, upperBound);
+         int clampedOrigin = Math.clamp((long)origin, lowerBound, upperBound);
          return IntStream.iterate(clampedOrigin, (cursor) -> {
             int currentDistance = Math.abs(clampedOrigin - cursor);
             return clampedOrigin - currentDistance >= lowerBound || clampedOrigin + currentDistance <= upperBound;

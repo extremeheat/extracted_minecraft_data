@@ -1,42 +1,29 @@
 package net.minecraft.commands;
 
-import com.google.common.collect.Lists;
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.Message;
-import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandExceptionType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
-import com.mojang.brigadier.suggestion.Suggestions;
-import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import java.util.Collection;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.function.BinaryOperator;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
-import java.util.stream.Stream;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.commands.execution.TraceCallbacks;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.chat.OutgoingChatMessage;
-import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.permissions.PermissionSet;
-import net.minecraft.sounds.SoundEvent;
+import net.minecraft.server.permissions.PermissionSetSupplier;
 import net.minecraft.util.Mth;
 import net.minecraft.util.TaskChainer;
 import net.minecraft.world.entity.Entity;
@@ -48,7 +35,7 @@ import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
-public class CommandSourceStack implements SharedSuggestionProvider, ExecutionCommandSource<CommandSourceStack> {
+public class CommandSourceStack implements ExecutionCommandSource<CommandSourceStack>, PermissionSetSupplier {
    public static final SimpleCommandExceptionType ERROR_NOT_PLAYER = new SimpleCommandExceptionType(Component.translatable("permissions.requires.player"));
    public static final SimpleCommandExceptionType ERROR_NOT_ENTITY = new SimpleCommandExceptionType(Component.translatable("permissions.requires.entity"));
    private final CommandSource source;
@@ -275,34 +262,42 @@ public class CommandSourceStack implements SharedSuggestionProvider, ExecutionCo
    }
 
    public void sendSuccess(final Supplier<Component> messageSupplier, final boolean broadcast) {
-      boolean shouldSendSystemMessage = this.source.acceptsSuccess() && !this.silent;
-      boolean shouldBroadcast = broadcast && this.source.shouldInformAdmins() && !this.silent;
+      sendSuccess(this.server, this.source, this.silent, this::getDisplayName, messageSupplier, broadcast);
+   }
+
+   public static void sendSuccessAsServer(final MinecraftServer server, final Supplier<Component> messageSupplier, final boolean broadcast) {
+      sendSuccess(server, server, false, () -> MinecraftServer.SERVER_COMMAND_SENDER_NAME, messageSupplier, broadcast);
+   }
+
+   public static void sendSuccess(final MinecraftServer server, final CommandSource source, final boolean silent, final Supplier<Component> nameSupplier, final Supplier<Component> messageSupplier, final boolean broadcast) {
+      boolean shouldSendSystemMessage = source.acceptsSuccess() && !silent;
+      boolean shouldBroadcast = broadcast && source.shouldInformAdmins() && !silent;
       if (shouldSendSystemMessage || shouldBroadcast) {
          Component message = (Component)messageSupplier.get();
          if (shouldSendSystemMessage) {
-            this.source.sendSystemMessage(message);
+            source.sendSystemMessage(message);
          }
 
          if (shouldBroadcast) {
-            this.broadcastToAdmins(message);
+            broadcastToAdmins(server, source, (Component)nameSupplier.get(), message);
          }
 
       }
    }
 
-   private void broadcastToAdmins(final Component message) {
-      Component broadcast = Component.translatable("chat.type.admin", this.getDisplayName(), message).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
-      GameRules gameRules = this.level.getGameRules();
+   private static void broadcastToAdmins(final MinecraftServer server, final CommandSource source, final Component displayName, final Component message) {
+      Component broadcast = Component.translatable("chat.type.admin", displayName, message).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC);
+      GameRules gameRules = server.getGameRules();
       if ((Boolean)gameRules.get(GameRules.SEND_COMMAND_FEEDBACK)) {
-         for(ServerPlayer player : this.server.getPlayerList().getPlayers()) {
-            if (player.commandSource() != this.source && this.server.getPlayerList().isOp(player.nameAndId())) {
+         for(ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.commandSource() != source && server.getPlayerList().isOp(player.nameAndId())) {
                player.sendSystemMessage(broadcast);
             }
          }
       }
 
-      if (this.source != this.server && (Boolean)gameRules.get(GameRules.LOG_ADMIN_COMMANDS)) {
-         this.server.sendSystemMessage(broadcast);
+      if (source != server && (Boolean)gameRules.get(GameRules.LOG_ADMIN_COMMANDS)) {
+         server.sendSystemMessage(broadcast);
       }
 
    }
@@ -318,52 +313,20 @@ public class CommandSourceStack implements SharedSuggestionProvider, ExecutionCo
       return this.resultCallback;
    }
 
-   public Collection<String> getOnlinePlayerNames() {
-      return Lists.newArrayList(this.server.getPlayerNames());
-   }
-
-   public Collection<String> getAllTeams() {
-      return this.server.getScoreboard().getTeamNames();
-   }
-
-   public Stream<Identifier> getAvailableSounds() {
-      return BuiltInRegistries.SOUND_EVENT.stream().map(SoundEvent::location);
-   }
-
-   public Stream<Identifier> getAvailablePostEffects() {
-      return Stream.empty();
-   }
-
-   public CompletableFuture<Suggestions> customSuggestion(final CommandContext<?> context) {
-      return Suggestions.empty();
-   }
-
-   public <E> CompletableFuture<Suggestions> suggestRegistryElements(final ResourceKey<? extends Registry<E>> key, final SharedSuggestionProvider.ElementSuggestionType elements, final SuggestionsBuilder builder, final CommandContext<?> context, final Predicate<E> filter) {
-      return (CompletableFuture)this.getLookup(key).map((registry) -> {
-         this.suggestRegistryElements(registry, elements, builder, filter);
-         return builder.buildFuture();
-      }).orElseGet(Suggestions::empty);
-   }
-
-   private <E> Optional<? extends HolderLookup<E>> getLookup(final ResourceKey<? extends Registry<E>> key) {
-      Optional<? extends Registry<E>> lookup = this.registryAccess().lookup(key);
-      return lookup.isPresent() ? lookup : this.server.reloadableRegistries().lookup().lookup(key);
-   }
-
    public Set<ResourceKey<Level>> levels() {
       return this.server.levelKeys();
    }
 
-   public RegistryAccess registryAccess() {
-      return this.server.registryAccess();
+   public HolderGetter.Provider holderGetters() {
+      return this.holderLookups();
+   }
+
+   public HolderLookup.Provider holderLookups() {
+      return this.server.reloadableRegistries().lookup();
    }
 
    public FeatureFlagSet enabledFeatures() {
       return this.level.enabledFeatures();
-   }
-
-   public CommandDispatcher<CommandSourceStack> dispatcher() {
-      return this.getServer().getFunctions().getDispatcher();
    }
 
    public void handleError(final CommandExceptionType type, final Message message, final boolean forked, final @Nullable TraceCallbacks tracer) {

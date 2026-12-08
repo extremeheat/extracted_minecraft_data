@@ -6,11 +6,10 @@ import net.minecraft.client.Options;
 import net.minecraft.client.color.ColorLerper;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.DyeColor;
 import org.jspecify.annotations.Nullable;
 
 public class NowPlayingToast implements Toast {
@@ -21,11 +20,11 @@ public class NowPlayingToast implements Toast {
    private static final int HEIGHT = 30;
    private static final int MUSIC_NOTES_SPACE = 30;
    private static final int VISIBILITY_DURATION = 5000;
-   private static final int TEXT_COLOR;
+   private static final int TEXT_COLOR = -2894893;
    private static final long MUSIC_COLOR_CHANGE_FREQUENCY_MS = 25L;
    private static int musicNoteColorTick;
    private static long lastMusicNoteColorChange;
-   private static int musicNoteColor;
+   private static int musicNoteColor = -1;
    private boolean updateToast;
    private double notificationDisplayTimeMultiplier;
    private final Minecraft minecraft;
@@ -40,12 +39,12 @@ public class NowPlayingToast implements Toast {
    public static void extractToast(final GuiGraphicsExtractor graphics, final Font font) {
       String currentSong = getCurrentSongName();
       if (currentSong != null) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)NOW_PLAYING_BACKGROUND_SPRITE, 0, 0, getWidth(currentSong, font), 30);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)NOW_PLAYING_BACKGROUND_SPRITE, 0, 0, getWidth(currentSong, font), 30);
          int notesOffset = 7;
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, (Identifier)MUSIC_NOTES_SPRITE, 7, 7, 16, 16, musicNoteColor);
+         graphics.blitSprite(GuiPipeline.TEXTURED, (Identifier)MUSIC_NOTES_SPRITE, 7, 7, 16, 16, musicNoteColor);
          Component var10002 = getNowPlayingString(currentSong);
          Objects.requireNonNull(font);
-         graphics.text(font, (Component)var10002, 30, 15 - 9 / 2, TEXT_COLOR);
+         graphics.text(font, (Component)var10002, 30, 15 - 9 / 2, -2894893);
       }
 
    }
@@ -118,10 +117,5 @@ public class NowPlayingToast implements Toast {
 
    public void setWantedVisibility(final Toast.Visibility visibility) {
       this.wantedVisibility = visibility;
-   }
-
-   static {
-      TEXT_COLOR = DyeColor.LIGHT_GRAY.getTextColor();
-      musicNoteColor = -1;
    }
 }

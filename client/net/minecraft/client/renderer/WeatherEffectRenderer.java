@@ -12,15 +12,16 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import java.nio.ByteBuffer;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.oit.OitStage;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.ParticleRenderPipelineVariant;
 import net.minecraft.client.renderer.state.level.WeatherRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.Identifier;
@@ -43,8 +44,8 @@ public class WeatherEffectRenderer implements AutoCloseable {
    private final float[] columnSizeZ = new float[1024];
    private final GameRenderer gameRenderer;
    private final TextureManager textureManager;
-   private @Nullable AbstractTexture rainTexture;
-   private @Nullable AbstractTexture snowTexture;
+   private @Nullable TextureHandle rainTexture;
+   private @Nullable TextureHandle snowTexture;
    private @Nullable GpuBuffer vertexBuffer;
    private @Nullable PrimitiveTopology primitiveTopology;
    private int indexCount;
@@ -102,8 +103,8 @@ public class WeatherEffectRenderer implements AutoCloseable {
       }
    }
 
-   private void renderWeather(final RenderPass renderPass, final AbstractTexture texture, final int startColumn, final int columnCount) {
-      renderPass.setUniform("Sampler0", texture.getTextureView(), texture.getSampler());
+   private void renderWeather(final RenderPass renderPass, final TextureHandle texture, final int startColumn, final int columnCount) {
+      renderPass.setUniform("Sampler0", texture.textureView(), texture.sampler());
       renderPass.drawIndexed(columnCount * 6, 1, startColumn * 6, 0, 0);
    }
 
@@ -142,17 +143,7 @@ public class WeatherEffectRenderer implements AutoCloseable {
       }
    }
 
-   public void render(final WeatherRenderState renderState, final RenderPass renderPass) {
-      RenderPipeline renderPipeline = RenderPipelines.WEATHER;
-      this.render(renderState, renderPass, renderPipeline);
-   }
-
-   public void renderOit(final OitStage stage, final WeatherRenderState renderState, final RenderPass renderPass) {
-      RenderPipeline renderPipeline = RenderPipelines.OIT_WEATHER.getPipeline(stage);
-      this.render(renderState, renderPass, renderPipeline);
-   }
-
-   private void render(final WeatherRenderState renderState, final RenderPass renderPass, final RenderPipeline renderPipeline) {
+   public void render(final WeatherRenderState renderState, final RenderPass renderPass, final @Nullable OitStage oitStage) {
       int columnCount = renderState.rainColumns.size() + renderState.snowColumns.size();
       if (this.vertexBuffer != null && columnCount != 0) {
          renderPass.pushDebugGroup(() -> "Weather");
@@ -160,7 +151,7 @@ public class WeatherEffectRenderer implements AutoCloseable {
          RenderSystem.AutoStorageIndexBuffer autoIndices = RenderSystem.getSequentialBuffer(this.primitiveTopology);
          GpuBuffer indexBuffer = autoIndices.getBuffer();
          IndexType indexType = autoIndices.type();
-         renderPass.setPipeline(RenderSystem.getCompiledPipeline(renderPipeline));
+         renderPass.setPipeline(RenderSystem.getCompiledPipeline(RenderPipelines.particle(new RenderPipelines.ParticleParameters(ParticleRenderPipelineVariant.WEATHER, oitStage)), renderPass.activeSubpass()));
          RenderSystem.bindDefaultUniforms(renderPass);
          renderPass.setUniform("DynamicTransforms", dynamicTransforms);
          renderPass.setUniform("Sampler2", this.gameRenderer.lightmap(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));

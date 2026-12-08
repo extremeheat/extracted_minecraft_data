@@ -62,6 +62,22 @@ public interface ChunkTrackingView {
       return this.contains(x, z, true);
    }
 
+   default boolean containsChunkAround(final int chunkX, final int chunkZ, final int radius) {
+      return this.containsChunkAround(chunkX, chunkZ, radius, radius, radius, radius);
+   }
+
+   default boolean containsChunkAround(final int chunkX, final int chunkZ, final int negativeXOffset, final int xOffset, final int negativeZOffset, final int zOffset) {
+      for(int dx = -negativeXOffset; dx <= xOffset; ++dx) {
+         for(int dz = -negativeZOffset; dz <= zOffset; ++dz) {
+            if (this.contains(chunkX + dx, chunkZ + dz)) {
+               return true;
+            }
+         }
+      }
+
+      return false;
+   }
+
    boolean contains(int chunkX, int chunkZ, boolean includeNeighbors);
 
    void forEach(Consumer<ChunkPos> consumer);

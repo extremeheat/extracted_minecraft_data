@@ -1,6 +1,5 @@
 package net.minecraft.client.server;
 
-import com.google.common.collect.Lists;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import java.io.IOException;
@@ -23,6 +22,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.WorldOptionsScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.Position;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.gizmos.SimpleGizmoCollector;
@@ -73,7 +73,7 @@ public class IntegratedServer extends MinecraftServer {
    private boolean forceGameMode;
 
    public IntegratedServer(final Thread serverThread, final Minecraft minecraft, final LevelStorageSource.LevelStorageAccess levelStorageAccess, final PackRepository packRepository, final WorldStem worldStem, final Optional<GameRules> gameRules, final Services services, final LevelLoadListener levelLoadListener) {
-      super(serverThread, levelStorageAccess, packRepository, worldStem, gameRules, minecraft.getProxy(), minecraft.getFixerUpper(), services, levelLoadListener, false, new NotificationManager());
+      super(serverThread, levelStorageAccess, packRepository, worldStem, gameRules, minecraft.getProxy(), minecraft.getFixerUpper(), services, levelLoadListener, false, new NotificationManager(), DEFAULT_MIN_REKEY_TIME_MS);
       this.multiplayerScope = MinecraftServer.MultiplayerScope.OFF;
       this.guestCommandAccess = false;
       this.forceGameMode = true;
@@ -86,7 +86,6 @@ public class IntegratedServer extends MinecraftServer {
    protected boolean initServer() {
       LOGGER.info("Starting integrated minecraft server version {}", SharedConstants.getCurrentVersion().name());
       this.setUsesAuthentication(true);
-      this.initializeKeyPair();
       this.loadLevel();
       GameProfile host = this.getSingleplayerProfile();
       String levelName = this.getWorldData().getLevelName();
@@ -100,7 +99,7 @@ public class IntegratedServer extends MinecraftServer {
    }
 
    protected void processPacketsAndTick(final boolean sprinting) {
-      try (Gizmos.TemporaryCollection ignored = Gizmos.withCollector(this.gizmoCollector)) {
+      try (Gizmos.TemporaryCollection var2 = Gizmos.withCollector(this.gizmoCollector)) {
          super.processPacketsAndTick(sprinting);
       }
 
@@ -147,6 +146,13 @@ public class IntegratedServer extends MinecraftServer {
 
    protected LocalSampleLogger getTickTimeLogger() {
       return this.minecraft.getDebugOverlay().getTickTimeLogger();
+   }
+
+   protected void waitUntilNextTick() {
+      try (Gizmos.TemporaryCollection var1 = Gizmos.withCollector(this.gizmoCollector)) {
+         super.waitUntilNextTick();
+      }
+
    }
 
    public boolean isTickTimeLoggingEnabled() {
@@ -350,7 +356,7 @@ public class IntegratedServer extends MinecraftServer {
          this.getConnection().stopTcpServerListener();
          Component reason = Component.translatable("multiplayer.disconnect.server_shutdown");
 
-         for(ServerPlayer player : Lists.newArrayList(this.getPlayerList().getPlayers())) {
+         for(ServerPlayer player : List.copyOf(this.getPlayerList().getPlayers())) {
             if (!player.getUUID().equals(this.uuid)) {
                player.connection.disconnect(reason);
             }
@@ -368,7 +374,7 @@ public class IntegratedServer extends MinecraftServer {
 
    public void halt(final boolean wait) {
       this.executeBlocking(() -> {
-         for(ServerPlayer player : Lists.newArrayList(this.getPlayerList().getPlayers())) {
+         for(ServerPlayer player : List.copyOf(this.getPlayerList().getPlayers())) {
             if (!player.getUUID().equals(this.uuid)) {
                this.getPlayerList().remove(player);
             }
@@ -443,7 +449,7 @@ public class IntegratedServer extends MinecraftServer {
             return super.selectLevelLoadFocusPos();
          } else {
             try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(LOGGER)) {
-               ValueInput input = TagValueInput.create(reporter, this.registryAccess(), (CompoundTag)playerData.get());
+               ValueInput input = TagValueInput.create(reporter, (HolderGetter.Provider)this.registryAccess(), (CompoundTag)playerData.get());
                ServerPlayer.SavedPosition loadedPosition = (ServerPlayer.SavedPosition)input.read(ServerPlayer.SavedPosition.MAP_CODEC).orElse(ServerPlayer.SavedPosition.EMPTY);
                if (loadedPosition.dimension().isPresent() && loadedPosition.position().isPresent()) {
                   return new GlobalPos((ResourceKey)loadedPosition.dimension().get(), BlockPos.containing((Position)loadedPosition.position().get()));

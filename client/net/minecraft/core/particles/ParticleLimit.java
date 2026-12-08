@@ -1,9 +1,15 @@
 package net.minecraft.core.particles;
 
-public record ParticleLimit(int limit) {
+public class ParticleLimit {
    public static final ParticleLimit SPORE_BLOSSOM = new ParticleLimit(1000);
+   private final int limit;
 
-   public ParticleLimit {
+   public ParticleLimit(final int limit) {
       super();
+      this.limit = limit;
+   }
+
+   public int limit() {
+      return this.limit;
    }
 }

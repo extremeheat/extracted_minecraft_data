@@ -170,7 +170,7 @@ public class Dolphin extends AgeableWaterCreature {
    }
 
    public void playAttackSound() {
-      this.playSound(SoundEvents.DOLPHIN_ATTACK, 1.0F, 1.0F);
+      this.playSound(SoundEvents.DOLPHIN_ATTACK);
    }
 
    public boolean canAttack(final LivingEntity target) {
@@ -225,7 +225,7 @@ public class Dolphin extends AgeableWaterCreature {
             }
 
             if (this.onGround()) {
-               this.setDeltaMovement(this.getDeltaMovement().add((double)((this.random.nextFloat() * 2.0F - 1.0F) * 0.2F), 0.5, (double)((this.random.nextFloat() * 2.0F - 1.0F) * 0.2F)));
+               this.addDeltaMovement((double)((this.random.nextFloat() * 2.0F - 1.0F) * 0.2F), 0.5, (double)((this.random.nextFloat() * 2.0F - 1.0F) * 0.2F));
                this.setYRot(this.random.nextFloat() * 360.0F);
                this.setOnGround(false);
                this.needsSync = true;
@@ -270,7 +270,7 @@ public class Dolphin extends AgeableWaterCreature {
       ItemStack itemStack = player.getItemInHand(hand);
       if (!itemStack.isEmpty() && itemStack.is(ItemTags.FISHES)) {
          if (!this.level().isClientSide()) {
-            this.playSound(SoundEvents.DOLPHIN_EAT, 1.0F, 1.0F);
+            this.playSound(SoundEvents.DOLPHIN_EAT);
          }
 
          if (this.canAgeUp()) {
@@ -321,7 +321,7 @@ public class Dolphin extends AgeableWaterCreature {
       this.move(MoverType.SELF, this.getDeltaMovement());
       this.setDeltaMovement(this.getDeltaMovement().scale(0.9));
       if (this.getTarget() == null) {
-         this.setDeltaMovement(this.getDeltaMovement().add(0.0, -0.005, 0.0));
+         this.addDeltaMovement(0.0, -0.005, 0.0);
       }
 
    }
@@ -399,7 +399,7 @@ public class Dolphin extends AgeableWaterCreature {
          List<ItemEntity> items = Dolphin.this.level().getEntitiesOfClass(ItemEntity.class, Dolphin.this.getBoundingBox().inflate(8.0, 8.0, 8.0), Dolphin.ALLOWED_ITEMS);
          if (!items.isEmpty()) {
             Dolphin.this.getNavigation().moveTo((Entity)items.get(0), 1.2000000476837158);
-            Dolphin.this.playSound(SoundEvents.DOLPHIN_PLAY, 1.0F, 1.0F);
+            Dolphin.this.playSound(SoundEvents.DOLPHIN_PLAY);
          }
 
          this.cooldown = 0;

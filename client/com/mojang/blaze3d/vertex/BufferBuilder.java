@@ -2,13 +2,10 @@ package com.mojang.blaze3d.vertex;
 
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.vertex.VertexFormat;
-import com.mojang.renderpearl.api.vertex.VertexFormatElement;
 import java.nio.ByteOrder;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryUtil;
 
@@ -101,7 +98,7 @@ public class BufferBuilder implements VertexConsumer {
          } else {
             int indices = this.primitiveTopology.indexCount(this.vertices);
             IndexType indexType = IndexType.least(this.vertices);
-            return new MeshData(vertexBuffer, new MeshData.DrawState(this.format, this.vertices, indices, this.primitiveTopology, indexType));
+            return new MeshData(vertexBuffer, new MeshData.DrawState(this.vertices, indices, this.primitiveTopology, indexType));
          }
       }
    }
@@ -271,7 +268,7 @@ public class BufferBuilder implements VertexConsumer {
    }
 
    private static byte normalIntValue(final float c) {
-      return (byte)((int)(Mth.clamp(c, -1.0F, 1.0F) * 127.0F) & 255);
+      return (byte)((int)(Math.clamp(c, -1.0F, 1.0F) * 127.0F) & 255);
    }
 
    private static void putVec3f(final long pointer, final float x, final float y, final float z) {

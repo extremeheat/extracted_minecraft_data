@@ -80,7 +80,7 @@ public class Ghast extends Mob implements Enemy {
       return this.isInvulnerable() && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || !isReflectedFireball(source) && super.isInvulnerableTo(level, source);
    }
 
-   protected void checkFallDamage(final double ya, final boolean onGround, final BlockState onState, final BlockPos pos) {
+   protected void checkFallDamage(final boolean onGround, final BlockState onState, final BlockPos pos) {
    }
 
    public boolean onClimbable() {
@@ -203,7 +203,7 @@ public class Ghast extends Mob implements Enemy {
                this.floatDuration += this.mob.getRandom().nextInt(5) + 2;
                Vec3 travel = new Vec3(this.wantedX - this.mob.getX(), this.wantedY - this.mob.getY(), this.wantedZ - this.mob.getZ());
                if (this.canReach(travel)) {
-                  this.mob.setDeltaMovement(this.mob.getDeltaMovement().add(travel.normalize().scale(this.mob.getAttributeValue(Attributes.FLYING_SPEED) * 5.0 / 3.0)));
+                  this.mob.addDeltaMovement(travel.normalize().scale(this.mob.getAttributeValue(Attributes.FLYING_SPEED) * 5.0 / 3.0));
                } else {
                   this.operation = MoveControl.Operation.WAIT;
                }

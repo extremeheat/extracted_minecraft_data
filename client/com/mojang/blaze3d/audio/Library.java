@@ -4,10 +4,10 @@ import com.google.common.collect.Sets;
 import com.mojang.logging.LogUtils;
 import java.nio.IntBuffer;
 import java.util.HexFormat;
-import java.util.Locale;
 import java.util.OptionalLong;
 import java.util.Set;
-import net.minecraft.SharedConstants;
+import net.minecraft.client.gui.components.debug.DebugFact;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Mth;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.openal.AL;
@@ -97,8 +97,8 @@ public class Library {
          } else {
             ALC10.alcMakeContextCurrent(this.context);
             int totalChannelCount = this.getChannelCount();
-            int streamingChannelCount = Mth.clamp((int)Mth.sqrt((float)totalChannelCount), 2, 8);
-            int staticChannelCount = Mth.clamp(totalChannelCount - streamingChannelCount, 8, 255);
+            int streamingChannelCount = Math.clamp((long)((int)Mth.sqrt((float)totalChannelCount)), 2, 8);
+            int staticChannelCount = Math.clamp((long)(totalChannelCount - streamingChannelCount), 8, 255);
             this.staticChannels = new CountingChannelPool(staticChannelCount);
             this.streamingChannels = new CountingChannelPool(streamingChannelCount);
             ALCapabilities alCapabilities = AL.createCapabilities(alcCapabilities);
@@ -256,8 +256,8 @@ public class Library {
       }
    }
 
-   public String getChannelDebugString() {
-      return String.format(Locale.ROOT, "Sounds: %d/%d + %d/%d", this.staticChannels.getUsedCount(), this.staticChannels.getMaxCount(), this.streamingChannels.getUsedCount(), this.streamingChannels.getMaxCount());
+   public void getChannelDebugString(final DebugFact fact) {
+      fact.value(this.staticChannels.getUsedCount()).text("/").value(this.staticChannels.getMaxCount()).text(" static + ").value(this.streamingChannels.getUsedCount()).text("/").value(this.streamingChannels.getMaxCount()).text(" streaming");
    }
 
    public boolean isCurrentDeviceDisconnected() {
@@ -299,7 +299,7 @@ public class Library {
 
       public @Nullable Channel acquire() {
          if (this.activeChannels.size() >= this.limit) {
-            if (SharedConstants.IS_RUNNING_IN_IDE) {
+            if (DevUtil.IS_RUNNING_IN_IDE) {
                Library.LOGGER.warn("Maximum sound pool size {} reached", this.limit);
             }
 

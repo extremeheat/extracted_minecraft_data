@@ -4,7 +4,7 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.GpuQueryPool;
 import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
@@ -23,12 +23,12 @@ import org.lwjgl.PointerBuffer;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.vulkan.EXTMultiDraw;
-import org.lwjgl.vulkan.KHRPushDescriptor;
 import org.lwjgl.vulkan.KHRSynchronization2;
 import org.lwjgl.vulkan.VK12;
 import org.lwjgl.vulkan.VkAllocationCallbacks;
 import org.lwjgl.vulkan.VkBufferViewCreateInfo;
 import org.lwjgl.vulkan.VkCommandBuffer;
+import org.lwjgl.vulkan.VkCopyDescriptorSet;
 import org.lwjgl.vulkan.VkDescriptorBufferInfo;
 import org.lwjgl.vulkan.VkDescriptorImageInfo;
 import org.lwjgl.vulkan.VkDrawIndexedIndirectCommand;
@@ -46,7 +46,6 @@ public class VulkanRenderPass implements RenderPassBackend {
    private final RenderPass.@Nullable RenderArea renderArea;
    private final int outputWidth;
    private final int outputHeight;
-   private final boolean hasDepth;
    private final Supplier<String> label;
    protected int pushedDebugGroups = 0;
    private final VkCommandBuffer commandBuffer;
@@ -54,7 +53,7 @@ public class VulkanRenderPass implements RenderPassBackend {
    private boolean anyDescriptorDirty = false;
    protected final ReferenceList<@Nullable Object> uniforms = new ReferenceArrayList();
 
-   public VulkanRenderPass(final VulkanDevice device, final VulkanCommandEncoder encoder, final VkCommandBuffer commandBuffer, final CheckpointExtension.CheckpointStorage checkpointStorage, final RenderPass.RenderArea renderArea, final int outputWidth, final int outputHeight, final boolean hasDepth, final Supplier<String> label) {
+   public VulkanRenderPass(final VulkanDevice device, final VulkanCommandEncoder encoder, final VkCommandBuffer commandBuffer, final CheckpointExtension.CheckpointStorage checkpointStorage, final RenderPass.RenderArea renderArea, final int outputWidth, final int outputHeight, final Supplier<String> label) {
       super();
       this.device = device;
       this.encoder = encoder;
@@ -63,30 +62,22 @@ public class VulkanRenderPass implements RenderPassBackend {
       this.renderArea = renderArea;
       this.outputWidth = outputWidth;
       this.outputHeight = outputHeight;
-      this.hasDepth = hasDepth;
       this.label = label;
       MemoryStack stack = MemoryStack.stackPush();
 
       try {
-         VkViewport.Buffer viewport = VkViewport.calloc(1, stack);
-         viewport.x(0.0F);
-         viewport.y(0.0F);
-         viewport.width((float)outputWidth);
-         viewport.height((float)outputHeight);
-         viewport.minDepth(0.0F);
-         viewport.maxDepth(1.0F);
-         VK12.vkCmdSetViewport(this.commandBuffer(), 0, viewport);
+         this.setViewport(0, 0, outputWidth, outputHeight);
          setScissor(stack, this.commandBuffer(), renderArea.x(), renderArea.y(), renderArea.width(), renderArea.height());
-      } catch (Throwable var14) {
+      } catch (Throwable var13) {
          if (stack != null) {
             try {
                stack.close();
-            } catch (Throwable var13) {
-               var14.addSuppressed(var13);
+            } catch (Throwable var12) {
+               var13.addSuppressed(var12);
             }
          }
 
-         throw var14;
+         throw var13;
       }
 
       if (stack != null) {
@@ -97,6 +88,10 @@ public class VulkanRenderPass implements RenderPassBackend {
 
    private VkCommandBuffer commandBuffer() {
       return this.commandBuffer;
+   }
+
+   public void nextSubpass() {
+      VK12.vkCmdNextSubpass(this.commandBuffer, 0);
    }
 
    public void pushDebugGroup(final Supplier<String> label) {
@@ -118,8 +113,8 @@ public class VulkanRenderPass implements RenderPassBackend {
          this.pipeline = vulkanRenderPipeline;
          this.anyDescriptorDirty = true;
          this.uniforms.clear();
-         this.uniforms.size(vulkanRenderPipeline.uniforms().size());
-         VK12.vkCmdBindPipeline(this.commandBuffer(), 0, this.hasDepth ? this.pipeline.withDepthPipeline() : this.pipeline.withoutDepthPipeline());
+         this.uniforms.size(vulkanRenderPipeline.maxUniformBinding() + 1);
+         VK12.vkCmdBindPipeline(this.commandBuffer(), 0, this.pipeline.vkPipeline());
       } else {
          throw new IllegalArgumentException("Pipeline must be instance of VulkanRenderPipeline");
       }
@@ -134,6 +129,36 @@ public class VulkanRenderPass implements RenderPassBackend {
       assert this.pipeline != null;
 
       VK12.vkCmdPushConstants(this.commandBuffer(), this.pipeline.pipelineLayout(), 2147483647, 0, value);
+   }
+
+   public void setViewport(final int x, final int y, final int width, final int height) {
+      MemoryStack stack = MemoryStack.stackPush();
+
+      try {
+         VkViewport.Buffer viewport = VkViewport.calloc(1, stack);
+         viewport.x((float)x);
+         viewport.y((float)y);
+         viewport.width((float)width);
+         viewport.height((float)height);
+         viewport.minDepth(0.0F);
+         viewport.maxDepth(1.0F);
+         VK12.vkCmdSetViewport(this.commandBuffer, 0, viewport);
+      } catch (Throwable var9) {
+         if (stack != null) {
+            try {
+               stack.close();
+            } catch (Throwable var8) {
+               var9.addSuppressed(var8);
+            }
+         }
+
+         throw var9;
+      }
+
+      if (stack != null) {
+         stack.close();
+      }
+
    }
 
    public void enableScissor(final int x, final int y, final int width, final int height) {
@@ -254,27 +279,31 @@ public class VulkanRenderPass implements RenderPassBackend {
 
    private void pushDescriptors() {
       if (this.anyDescriptorDirty) {
+         long descriptorSet = this.encoder.allocateDescriptorSet(this.pipeline.descriptorSetLayout());
+
          assert this.pipeline != null;
 
-         List<BindGroupLayout.UniformDescription> uniforms = this.pipeline.uniforms();
+         List<CompiledRenderPipeline.CreateInfo.Uniform> uniforms = this.pipeline.uniforms();
          MemoryStack stack = MemoryStack.stackPush();
 
          try {
             VkWriteDescriptorSet.Buffer writes = VkWriteDescriptorSet.calloc(uniforms.size(), stack);
 
             for(int i = 0; i < uniforms.size(); ++i) {
-               BindGroupLayout.UniformDescription uniform = (BindGroupLayout.UniformDescription)uniforms.get(i);
+               CompiledRenderPipeline.CreateInfo.Uniform uniform = (CompiledRenderPipeline.CreateInfo.Uniform)uniforms.get(i);
                VkWriteDescriptorSet set = ((VkWriteDescriptorSet)writes.get()).sType$Default();
-               set.dstBinding(i);
+               set.dstBinding(uniform.binding());
+               set.dstSet(descriptorSet);
                set.dstArrayElement(0);
                set.descriptorCount(1);
-               if (uniform.type() == UniformType.UNIFORM_BUFFER) {
-                  GpuBufferSlice buffer = (GpuBufferSlice)this.uniforms.get(i);
-                  if (buffer == null) {
-                     String var10002 = uniform.name();
-                     throw new IllegalStateException("Missing uniform " + var10002 + " (should be " + String.valueOf(uniform.type()) + ")");
-                  }
+               Object uniformValue = this.uniforms.get(uniform.binding());
+               if (uniformValue == null) {
+                  int var10002 = uniform.binding();
+                  throw new IllegalStateException("Missing uniform binding(" + var10002 + ") should be a " + String.valueOf(uniform.type()));
+               }
 
+               if (uniform.type() == UniformType.UNIFORM_BUFFER) {
+                  GpuBufferSlice buffer = (GpuBufferSlice)uniformValue;
                   VkDescriptorBufferInfo.Buffer bufferInfo = VkDescriptorBufferInfo.calloc(1, stack);
                   bufferInfo.buffer(((VulkanGpuBuffer)buffer.buffer()).vkBuffer());
                   bufferInfo.offset(buffer.offset());
@@ -282,11 +311,7 @@ public class VulkanRenderPass implements RenderPassBackend {
                   set.descriptorType(6);
                   set.pBufferInfo(bufferInfo);
                } else if (uniform.type() == UniformType.COMBINED_IMAGE_SAMPLER) {
-                  TextureViewAndSampler value = (TextureViewAndSampler)this.uniforms.get(i);
-                  if (value == null) {
-                     throw new IllegalStateException("Missing sampler " + uniform.name());
-                  }
-
+                  TextureViewAndSampler value = (TextureViewAndSampler)uniformValue;
                   VkDescriptorImageInfo.Buffer imageInfo = VkDescriptorImageInfo.calloc(1, stack);
                   imageInfo.sampler(((VulkanGpuSampler)value.sampler()).vkSampler());
                   imageInfo.imageView(((VulkanGpuTextureView)value.view()).vkImageView());
@@ -294,14 +319,9 @@ public class VulkanRenderPass implements RenderPassBackend {
                   set.descriptorType(1);
                   set.pImageInfo(imageInfo);
                } else if (uniform.type() == UniformType.TEXEL_BUFFER) {
-                  GpuBufferSlice value = (GpuBufferSlice)this.uniforms.get(i);
-                  if (value == null) {
-                     String var21 = uniform.name();
-                     throw new IllegalStateException("Missing uniform " + var21 + " (should be " + String.valueOf(uniform.type()) + ")");
-                  }
-
+                  GpuBufferSlice value = (GpuBufferSlice)uniformValue;
                   LongBuffer bufferViewPtr = stack.callocLong(1);
-                  MemoryStack var9 = stack.push();
+                  MemoryStack var12 = stack.push();
 
                   try {
                      assert uniform.gpuFormat() != null;
@@ -314,38 +334,47 @@ public class VulkanRenderPass implements RenderPassBackend {
                      VulkanUtils.crashIfFailure(this.device, VK12.vkCreateBufferView(this.device.vkDevice(), viewCreateInfo, (VkAllocationCallbacks)null, bufferViewPtr), "Couldn't create buffer view for texel buffer");
                      long bufferViewHandle = bufferViewPtr.get(0);
                      this.encoder.queueForDestroy(() -> VK12.vkDestroyBufferView(this.device.vkDevice(), bufferViewHandle, (VkAllocationCallbacks)null));
-                  } catch (Throwable var15) {
-                     if (var9 != null) {
+                  } catch (Throwable var18) {
+                     if (var12 != null) {
                         try {
-                           var9.close();
-                        } catch (Throwable var14) {
-                           var15.addSuppressed(var14);
+                           var12.close();
+                        } catch (Throwable var17) {
+                           var18.addSuppressed(var17);
                         }
                      }
 
-                     throw var15;
+                     throw var18;
                   }
 
-                  if (var9 != null) {
-                     var9.close();
+                  if (var12 != null) {
+                     var12.close();
                   }
 
                   set.descriptorType(4);
                   set.pTexelBufferView(bufferViewPtr);
+               } else if (uniform.type() == UniformType.INPUT_ATTACHMENT) {
+                  VulkanGpuTextureView value = (VulkanGpuTextureView)uniformValue;
+                  VkDescriptorImageInfo.Buffer imageInfo = VkDescriptorImageInfo.calloc(1, stack);
+                  imageInfo.sampler(0L);
+                  imageInfo.imageView(value.vkImageView());
+                  imageInfo.imageLayout(1);
+                  set.descriptorType(10);
+                  set.pImageInfo(imageInfo);
                }
             }
 
-            KHRPushDescriptor.vkCmdPushDescriptorSetKHR(this.commandBuffer(), 0, this.pipeline.pipelineLayout(), 0, (VkWriteDescriptorSet.Buffer)writes.flip());
-         } catch (Throwable var16) {
+            VK12.vkUpdateDescriptorSets(this.device.vkDevice(), (VkWriteDescriptorSet.Buffer)writes.flip(), (VkCopyDescriptorSet.Buffer)null);
+            VK12.vkCmdBindDescriptorSets(this.commandBuffer(), 0, this.pipeline.pipelineLayout(), 0, stack.longs(descriptorSet), (IntBuffer)null);
+         } catch (Throwable var19) {
             if (stack != null) {
                try {
                   stack.close();
-               } catch (Throwable var13) {
-                  var16.addSuppressed(var13);
+               } catch (Throwable var16) {
+                  var19.addSuppressed(var16);
                }
             }
 
-            throw var16;
+            throw var19;
          }
 
          if (stack != null) {

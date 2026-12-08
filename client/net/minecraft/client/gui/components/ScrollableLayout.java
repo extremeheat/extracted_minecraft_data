@@ -10,8 +10,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.layouts.Layout;
 import net.minecraft.client.gui.layouts.LayoutElement;
+import net.minecraft.client.gui.narration.GroupNarration;
 import net.minecraft.client.gui.narration.NarratableEntry;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.narration.NarrationTrigger;
 import net.minecraft.client.gui.navigation.ScreenDirection;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.network.chat.CommonComponents;
@@ -22,22 +24,25 @@ public class ScrollableLayout implements Layout {
    private final Layout content;
    private final Container container;
    private final ReserveStrategy reserveStrategy;
+   private final @Nullable GroupNarration groupNarration;
    private int scrollbarSpacing;
    private int minWidth;
    private int minHeight;
    private int maxHeight;
+   private float yAlignment;
 
    public ScrollableLayout(final Minecraft minecraft, final Layout content, final int maxHeight) {
-      this(minecraft, content, maxHeight, ScrollableLayout.ReserveStrategy.BOTH);
+      this(minecraft, content, maxHeight, AbstractScrollArea.defaultSettings(10), 4, ScrollableLayout.ReserveStrategy.BOTH, (GroupNarration)null);
    }
 
-   public ScrollableLayout(final Minecraft minecraft, final Layout content, final int maxHeight, final ReserveStrategy reserveStrategy) {
+   public ScrollableLayout(final Minecraft minecraft, final Layout content, final int maxHeight, final AbstractScrollArea.ScrollbarSettings scrollbarSettings, final int scrollbarSpacing, final ReserveStrategy reserveStrategy, final @Nullable GroupNarration groupNarration) {
       super();
-      this.scrollbarSpacing = 4;
       this.content = content;
       this.maxHeight = maxHeight;
       this.reserveStrategy = reserveStrategy;
-      this.container = new Container(minecraft, 0, maxHeight, AbstractScrollArea.defaultSettings(10));
+      this.groupNarration = groupNarration;
+      this.scrollbarSpacing = scrollbarSpacing;
+      this.container = new Container(minecraft, 0, maxHeight, scrollbarSettings);
    }
 
    public void setScrollbarSpacing(final int scrollbarSpacing) {
@@ -58,6 +63,22 @@ public class ScrollableLayout implements Layout {
       this.maxHeight = maxHeight;
       this.container.setHeight(Math.min(this.content.getHeight(), maxHeight));
       this.container.refreshScrollAmount();
+   }
+
+   public void alignVertically(final float yAlignment) {
+      this.yAlignment = yAlignment;
+   }
+
+   public void alignVerticallyTop() {
+      this.alignVertically(0.0F);
+   }
+
+   public void alignVerticallyMiddle() {
+      this.alignVertically(0.5F);
+   }
+
+   public void alignVerticallyBottom() {
+      this.alignVertically(1.0F);
    }
 
    public void arrangeElements() {
@@ -114,6 +135,19 @@ public class ScrollableLayout implements Layout {
       return this.container.scrollAmount();
    }
 
+   public void setScrollAmount(final double scrollAmount) {
+      this.container.setScrollAmount(scrollAmount);
+   }
+
+   public void setTabGroup(final int tabGroup) {
+      this.container.setTabOrderGroup(tabGroup);
+      this.container.children.forEach((child) -> child.setTabOrderGroup(tabGroup));
+   }
+
+   public void allowTabNavigationInside(final boolean allowTabNavigationInside) {
+      this.container.allowTabNavigationInside(allowTabNavigationInside);
+   }
+
    private class Container extends AbstractContainerWidget {
       private final Minecraft minecraft;
       private final List<AbstractWidget> children;
@@ -138,18 +172,59 @@ public class ScrollableLayout implements Layout {
          return ScrollableLayout.this.content.getHeight();
       }
 
-      protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+      protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
          graphics.enableScissor(this.getX(), this.getY(), this.getX() + this.width, this.getY() + this.height);
 
          for(AbstractWidget child : this.children) {
-            child.extractRenderState(graphics, mouseX, mouseY, a);
+            if (child.getBottom() >= this.getY() && child.getY() <= this.getBottom()) {
+               child.extractRenderState(graphics);
+            }
          }
 
          graphics.disableScissor();
-         this.extractScrollbar(graphics, mouseX, mouseY);
+         this.extractScrollbar(graphics);
+      }
+
+      public NarratableEntry.NarrationPriority narrationPriority(final NarrationTrigger narrationTrigger) {
+         return NarratableEntry.NarrationPriority.of(this.isFocused(), this.getHoveredChild() != null, narrationTrigger);
       }
 
       protected void updateWidgetNarration(final NarrationElementOutput output) {
+         if (ScrollableLayout.this.groupNarration != null) {
+            List<AbstractWidget> visibleChildren = this.children.stream().filter(AbstractWidget::isVisible).toList();
+            AbstractWidget narrated = (AbstractWidget)getNarratedChild(output.narrationTrigger(), this.getHoveredChild(), this.getFocusedChild());
+            if (narrated != null) {
+               narrated.updateNarration(output.nest());
+               ScrollableLayout.this.groupNarration.narratePosition(output, visibleChildren, narrated);
+            }
+
+            if (this.isFocused()) {
+               ScrollableLayout.this.groupNarration.narrateUsage(output, visibleChildren);
+            }
+
+         }
+      }
+
+      private @Nullable AbstractWidget getHoveredChild() {
+         for(AbstractWidget child : this.children) {
+            if (child.isHovered()) {
+               return child;
+            }
+         }
+
+         return null;
+      }
+
+      private @Nullable AbstractWidget getFocusedChild() {
+         GuiEventListener var2 = this.getFocused();
+         AbstractWidget var10000;
+         if (var2 instanceof AbstractWidget widget) {
+            var10000 = widget;
+         } else {
+            var10000 = null;
+         }
+
+         return var10000;
       }
 
       public ScreenRectangle getBorderForArrowNavigation(final ScreenDirection opposite) {
@@ -179,9 +254,14 @@ public class ScrollableLayout implements Layout {
          ScrollableLayout.this.content.setX(x + (ScrollableLayout.this.reserveStrategy == ScrollableLayout.ReserveStrategy.BOTH ? this.scrollbarReserve() : 0));
       }
 
+      private int verticalOffset() {
+         int remainingHeight = this.height - this.contentHeight();
+         return Math.round(ScrollableLayout.this.yAlignment * (float)remainingHeight) - (int)this.scrollAmount();
+      }
+
       public void setY(final int y) {
          super.setY(y);
-         ScrollableLayout.this.content.setY(y - (int)this.scrollAmount());
+         ScrollableLayout.this.content.setY(y + this.verticalOffset());
       }
 
       private int scrollbarReserve() {
@@ -190,7 +270,7 @@ public class ScrollableLayout implements Layout {
 
       public void setScrollAmount(final double scrollAmount) {
          super.setScrollAmount(scrollAmount);
-         ScrollableLayout.this.content.setY(this.getRectangle().top() - (int)this.scrollAmount());
+         ScrollableLayout.this.content.setY(this.getRectangle().top() + this.verticalOffset());
       }
 
       public List<? extends GuiEventListener> children() {
@@ -198,7 +278,7 @@ public class ScrollableLayout implements Layout {
       }
 
       public Collection<? extends NarratableEntry> getNarratables() {
-         return this.children;
+         return ScrollableLayout.this.groupNarration != null ? List.of(this) : this.children;
       }
    }
 

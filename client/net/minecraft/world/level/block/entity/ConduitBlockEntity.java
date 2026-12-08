@@ -1,10 +1,10 @@
 package net.minecraft.world.level.block.entity;
 
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -42,7 +42,7 @@ public class ConduitBlockEntity extends BlockEntity {
    private float activeRotation;
    private boolean isActive;
    private boolean isHunting;
-   private final List<BlockPos> effectBlocks = Lists.newArrayList();
+   private final List<BlockPos> effectBlocks = new ArrayList();
    private @Nullable EntityReference<LivingEntity> destroyTarget;
    private long nextAmbientSoundActivation;
 
@@ -64,7 +64,7 @@ public class ConduitBlockEntity extends BlockEntity {
       return ClientboundBlockEntityDataPacket.create(this);
    }
 
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return this.saveCustomOnly(registries);
    }
 
@@ -93,7 +93,7 @@ public class ConduitBlockEntity extends BlockEntity {
          boolean active = updateShape(level, pos, effectBlocks);
          if (active != entity.isActive) {
             SoundEvent event = active ? SoundEvents.CONDUIT_ACTIVATE : SoundEvents.CONDUIT_DEACTIVATE;
-            level.playSound((Entity)null, (BlockPos)pos, event, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound((Entity)null, (BlockPos)pos, event, SoundSource.BLOCKS);
          }
 
          entity.isActive = active;
@@ -106,12 +106,12 @@ public class ConduitBlockEntity extends BlockEntity {
 
       if (entity.isActive()) {
          if (gameTime % 80L == 0L) {
-            level.playSound((Entity)null, (BlockPos)pos, SoundEvents.CONDUIT_AMBIENT, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound((Entity)null, (BlockPos)pos, SoundEvents.CONDUIT_AMBIENT, SoundSource.BLOCKS);
          }
 
          if (gameTime > entity.nextAmbientSoundActivation) {
             entity.nextAmbientSoundActivation = gameTime + 60L + (long)level.getRandom().nextInt(40);
-            level.playSound((Entity)null, (BlockPos)pos, SoundEvents.CONDUIT_AMBIENT_SHORT, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound((Entity)null, (BlockPos)pos, SoundEvents.CONDUIT_AMBIENT_SHORT, SoundSource.BLOCKS);
          }
       }
 
@@ -177,7 +177,7 @@ public class ConduitBlockEntity extends BlockEntity {
       EntityReference<LivingEntity> newDestroyTarget = updateDestroyTarget(entity.destroyTarget, level, worldPosition, isActive);
       LivingEntity targetEntity = EntityReference.getLivingEntity(newDestroyTarget, level);
       if (targetEntity != null) {
-         level.playSound((Entity)null, targetEntity.getX(), targetEntity.getY(), targetEntity.getZ(), SoundEvents.CONDUIT_ATTACK_TARGET, SoundSource.BLOCKS, 1.0F, 1.0F);
+         level.playSound((Entity)null, targetEntity.getX(), targetEntity.getY(), targetEntity.getZ(), SoundEvents.CONDUIT_ATTACK_TARGET, SoundSource.BLOCKS);
          targetEntity.hurtServer(level, level.damageSources().magic(), 4.0F);
       }
 

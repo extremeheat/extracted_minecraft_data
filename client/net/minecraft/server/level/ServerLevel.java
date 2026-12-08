@@ -1,7 +1,6 @@
 package net.minecraft.server.level;
 
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.collect.Lists;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.logging.LogUtils;
@@ -72,9 +71,9 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.AbortableIterationConsumer;
 import net.minecraft.util.Continuation;
 import net.minecraft.util.CsvOutput;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.util.ProgressListener;
-import net.minecraft.util.Util;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.util.debug.DebugSubscriptions;
 import net.minecraft.util.debug.LevelDebugSynchronizers;
@@ -105,6 +104,7 @@ import net.minecraft.world.entity.ai.village.ReputationEventType;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiRecord;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypeIds;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.entity.animal.equine.SkeletonHorse;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -126,7 +126,7 @@ import net.minecraft.world.level.ServerExplosion;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LevelEvent;
@@ -198,7 +198,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
    private static final int EMPTY_TIME_NO_TICK = 300;
    private static final int MAX_SCHEDULED_TICKS_PER_TICK = 65536;
    private static final AtomicInteger ENTITY_COUNTER = new AtomicInteger();
-   private final List<ServerPlayer> players = Lists.newArrayList();
+   private final List<ServerPlayer> players = new ArrayList();
    private final ServerChunkCache chunkSource;
    private final MinecraftServer server;
    private final ServerLevelData serverLevelData;
@@ -223,14 +223,14 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
    private final List<CustomSpawner> customSpawners;
    private @Nullable EnderDragonFight dragonFight;
    private final Int2ObjectMap<EnderDragonPart> dragonParts = new Int2ObjectOpenHashMap();
-   private final BiomeResolver uncachedBiomeResolver;
+   private final BiomeManager uncachedBiomeResolver;
    private final StructureManager structureManager;
    private final StructureCheck structureCheck;
    private final boolean tickTime;
    private final LevelDebugSynchronizers debugSynchronizers = new LevelDebugSynchronizers(this);
 
-   public ServerLevel(final MinecraftServer server, final Executor executor, final LevelStorageSource.LevelStorageAccess levelStorage, final ServerLevelData levelData, final ResourceKey<Level> dimension, final LevelStem levelStem, final boolean isDebug, final long biomeZoomSeed, final List<CustomSpawner> customSpawners, final boolean tickTime) {
-      super(levelData, dimension, server.registryAccess(), levelStem.type(), false, isDebug, biomeZoomSeed, server.getMaxChainedNeighborUpdates());
+   public ServerLevel(final MinecraftServer server, final Executor executor, final LevelStorageSource.LevelStorageAccess levelStorage, final ServerLevelData levelData, final ResourceKey<Level> dimension, final LevelStem levelStem, final List<CustomSpawner> customSpawners, final boolean tickTime) {
+      super(levelData, dimension, server.registryAccess(), levelStem.type(), false, server.getMaxChainedNeighborUpdates());
       this.tickTime = tickTime;
       this.server = server;
       this.customSpawners = customSpawners;
@@ -271,7 +271,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
       this.gameEventDispatcher = new GameEventDispatcher(this);
       this.waypointManager = new ServerWaypointManager();
       this.environmentAttributes = EnvironmentAttributeSystem.builder().addDefaultLayers(this).build();
-      this.uncachedBiomeResolver = this.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(this.getChunkSource().randomState());
+      this.uncachedBiomeResolver = new BiomeManager(this.getChunkSource().getGenerator().getBiomeSource().createUncachedResolver(this.getChunkSource().randomState()), BiomeManager.obfuscateSeed(seed));
       this.updateSkyBrightness();
    }
 
@@ -290,12 +290,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
       this.dragonFight = fight;
    }
 
-   public Holder<Biome> getUncachedNoiseBiome(final int quartX, final int quartY, final int quartZ) {
-      return this.uncachedBiomeResolver.getNoiseBiome(quartX, quartY, quartZ);
-   }
-
-   public BiomeResolver uncachedBiomeResolver() {
-      return this.uncachedBiomeResolver;
+   public Holder<Biome> getUncachedBiome(final int x, final int y, final int z) {
+      return this.uncachedBiomeResolver.getBiome(x, y, z);
    }
 
    public StructureManager structureManager() {
@@ -352,12 +348,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
       }
 
       profiler.push("tickPending");
-      if (!this.isDebug() && runs) {
-         long tick = this.getGameTime();
+      if (runs) {
+         long gameTime = this.getGameTime();
          profiler.push("blockTicks");
-         this.blockTicks.tick(tick, 65536, this::tickBlock);
+         this.blockTicks.tick(gameTime, 65536, this::tickBlock);
          profiler.popPush("fluidTicks");
-         this.fluidTicks.tick(tick, 65536, this::tickFluid);
+         this.fluidTicks.tick(gameTime, 65536, this::tickFluid);
          profiler.pop();
       }
 
@@ -422,6 +418,8 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
 
       profiler.push("entityManagement");
       this.entityManager.tick();
+      profiler.popPush("entityTracking");
+      this.getChunkSource().chunkMap.sendEntityChanges();
       profiler.pop();
       profiler.push("debugSynchronizers");
       if (this.debugSynchronizers.hasAnySubscriberFor(DebugSubscriptions.NEIGHBOR_UPDATES)) {
@@ -575,7 +573,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
    }
 
    private Optional<BlockPos> findLightningRod(final BlockPos center) {
-      Optional<BlockPos> nearbyLightningRod = this.getPoiManager().findClosest((p) -> p.is(PoiTypes.LIGHTNING_ROD), (lightningRodPos) -> lightningRodPos.getY() == this.getHeight(Heightmap.Types.WORLD_SURFACE, lightningRodPos.getX(), lightningRodPos.getZ()) - 1, center, 128, PoiManager.Occupancy.ANY);
+      Optional<BlockPos> nearbyLightningRod = this.getPoiManager().findClosest((p) -> p.is(PoiTypeIds.LIGHTNING_ROD), (lightningRodPos) -> lightningRodPos.getY() == this.getHeight(Heightmap.Types.WORLD_SURFACE, lightningRodPos.getX(), lightningRodPos.getZ()) - 1, center, 128, PoiManager.Occupancy.ANY);
       return nearbyLightningRod.map((blockPos) -> blockPos.above(1));
    }
 
@@ -722,7 +720,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
             this.thunderLevel -= 0.01F;
          }
 
-         this.thunderLevel = Mth.clamp(this.thunderLevel, 0.0F, 1.0F);
+         this.thunderLevel = Math.clamp(this.thunderLevel, 0.0F, 1.0F);
          this.oRainLevel = this.rainLevel;
          if (weatherData.isRaining()) {
             this.rainLevel += 0.01F;
@@ -730,7 +728,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
             this.rainLevel -= 0.01F;
          }
 
-         this.rainLevel = Mth.clamp(this.rainLevel, 0.0F, 1.0F);
+         this.rainLevel = Math.clamp(this.rainLevel, 0.0F, 1.0F);
       }
 
       if (this.oRainLevel != this.rainLevel) {
@@ -883,7 +881,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
    }
 
    public <T extends Entity> List<? extends T> getEntities(final EntityTypeTest<Entity, T> type, final Predicate<? super T> selector) {
-      List<T> result = Lists.newArrayList();
+      List<T> result = new ArrayList();
       this.getEntities(type, selector, result);
       return result;
    }
@@ -914,7 +912,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
    }
 
    public List<ServerPlayer> getPlayers(final Predicate<? super ServerPlayer> selector, final int maxResults) {
-      List<ServerPlayer> result = Lists.newArrayList();
+      List<ServerPlayer> result = new ArrayList();
 
       for(ServerPlayer player : this.players) {
          if (selector.test(player)) {
@@ -1085,7 +1083,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
    public void sendBlockUpdated(final BlockPos pos, final BlockState old, final BlockState current, final @Block.UpdateFlags int updateFlags) {
       if (this.isUpdatingNavigations) {
          String message = "recursive call to sendBlockUpdated";
-         Util.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
+         DevUtil.logAndPauseIfInIde("recursive call to sendBlockUpdated", new IllegalStateException("recursive call to sendBlockUpdated"));
       }
 
       this.getChunkSource().blockChanged(pos);
@@ -1147,7 +1145,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
       return this.chunkSource;
    }
 
-   public void explode(final @Nullable Entity source, final @Nullable DamageSource damageSource, final @Nullable ExplosionDamageCalculator damageCalculator, final double x, final double y, final double z, final float r, final boolean fire, final Level.ExplosionInteraction interactionType, final ParticleOptions smallExplosionParticles, final ParticleOptions largeExplosionParticles, final WeightedList<ExplosionParticleInfo> blockParticles, final Holder<SoundEvent> explosionSound) {
+   public void explode(final @Nullable Entity source, final @Nullable DamageSource damageSource, final @Nullable ExplosionDamageCalculator damageCalculator, final double x, final double y, final double z, final float r, final boolean fire, final Level.ExplosionInteraction interactionType, final @Nullable ParticleOptions smallExplosionParticles, final @Nullable ParticleOptions largeExplosionParticles, final WeightedList<ExplosionParticleInfo> blockParticles, final @Nullable Holder<SoundEvent> explosionSound) {
       Explosion.BlockInteraction var10000;
       switch (interactionType) {
          case NONE -> var10000 = Explosion.BlockInteraction.KEEP;
@@ -1162,12 +1160,12 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
       Vec3 center = new Vec3(x, y, z);
       ServerExplosion explosion = new ServerExplosion(this, source, damageSource, damageCalculator, center, r, fire, blockInteraction);
       int blockCount = explosion.explode();
-      ParticleOptions explosionParticle = explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles;
+      Optional<ParticleOptions> explosionParticle = Optional.ofNullable(explosion.isSmall() ? smallExplosionParticles : largeExplosionParticles);
+      Optional<Holder<SoundEvent>> effectiveExplosionSound = source != null && source.isSilent() ? Optional.empty() : Optional.ofNullable(explosionSound);
 
       for(ServerPlayer player : this.players) {
          if (player.distanceToSqr(center) < 4096.0) {
-            Optional<Vec3> playerKnockback = Optional.ofNullable((Vec3)explosion.getHitPlayers().get(player));
-            player.connection.send(new ClientboundExplodePacket(center, r, blockCount, playerKnockback, explosionParticle, explosionSound, blockParticles, source == null || !source.isSilent()));
+            player.connection.send(new ClientboundExplodePacket(center, r, blockCount, explosionParticle, effectiveExplosionSound, blockParticles));
          }
       }
 
@@ -1395,7 +1393,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
       Optional<Holder<PoiType>> newType = PoiTypes.forState(newState);
       if (!Objects.equals(oldType, newType)) {
          BlockPos immutable = pos.immutable();
-         oldType.ifPresent((poiType) -> this.getServer().execute(() -> {
+         oldType.ifPresent((var2) -> this.getServer().execute(() -> {
                this.getPoiManager().remove(immutable);
                this.debugSynchronizers.dropPoi(immutable);
             }));
@@ -1726,6 +1724,11 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
       return "Chunks[S] W: " + var10000 + " E: " + this.entityManager.gatherStats();
    }
 
+   @VisibleForTesting
+   public PersistentEntitySectionManager<Entity> getEntityManager() {
+      return this.entityManager;
+   }
+
    public boolean areEntitiesLoaded(final long chunkKey) {
       return this.entityManager.areEntitiesLoaded(chunkKey);
    }
@@ -1855,7 +1858,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          if (entity instanceof Mob mob) {
             if (ServerLevel.this.isUpdatingNavigations) {
                String message = "onTrackingStart called during navigation iteration";
-               Util.logAndPauseIfInIde("onTrackingStart called during navigation iteration", new IllegalStateException("onTrackingStart called during navigation iteration"));
+               DevUtil.logAndPauseIfInIde("onTrackingStart called during navigation iteration", new IllegalStateException("onTrackingStart called during navigation iteration"));
             }
 
             ServerLevel.this.navigatingMobs.add(mob);
@@ -1881,7 +1884,7 @@ public class ServerLevel extends Level implements WorldGenLevel, ServerEntityGet
          if (entity instanceof Mob mob) {
             if (ServerLevel.this.isUpdatingNavigations) {
                String message = "onTrackingStart called during navigation iteration";
-               Util.logAndPauseIfInIde("onTrackingStart called during navigation iteration", new IllegalStateException("onTrackingStart called during navigation iteration"));
+               DevUtil.logAndPauseIfInIde("onTrackingStart called during navigation iteration", new IllegalStateException("onTrackingStart called during navigation iteration"));
             }
 
             ServerLevel.this.navigatingMobs.remove(mob);

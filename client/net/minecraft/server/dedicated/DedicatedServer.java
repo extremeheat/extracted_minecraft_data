@@ -1,7 +1,7 @@
 package net.minecraft.server.dedicated;
 
+import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Lists;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.logging.LogUtils;
 import java.io.BufferedReader;
@@ -15,12 +15,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 import net.minecraft.CrashReportDetail;
@@ -30,8 +31,9 @@ import net.minecraft.SharedConstants;
 import net.minecraft.SystemReport;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.Connection;
+import net.minecraft.network.ServerConnectionDetails;
 import net.minecraft.network.protocol.game.ClientboundLowDiskSpaceWarningPacket;
-import net.minecraft.server.ConsoleInput;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerInterface;
 import net.minecraft.server.ServerLinks;
@@ -57,6 +59,7 @@ import net.minecraft.server.rcon.thread.QueryThreadGs4;
 import net.minecraft.server.rcon.thread.RconThread;
 import net.minecraft.util.Mth;
 import net.minecraft.util.StringUtil;
+import net.minecraft.util.TimeUtil;
 import net.minecraft.util.Util;
 import net.minecraft.util.debug.DebugSubscriptions;
 import net.minecraft.util.debugchart.RemoteDebugSampleType;
@@ -77,7 +80,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface 
    private static final Logger LOGGER = LogUtils.getLogger();
    private static final int CONVERSION_RETRY_DELAY_MS = 5000;
    private static final int CONVERSION_RETRIES = 2;
-   private final List<ConsoleInput> consoleInput = Collections.synchronizedList(Lists.newArrayList());
+   private final Queue<String> consoleInput = new ConcurrentLinkedQueue();
    private @Nullable QueryThreadGs4 queryThreadGs4;
    private final RconConsoleSource rconConsoleSource;
    private @Nullable RconThread rconThread;
@@ -91,7 +94,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface 
    private final @Nullable ManagementServer jsonRpcServer;
 
    public DedicatedServer(final Thread serverThread, final LevelStorageSource.LevelStorageAccess levelStorageSource, final PackRepository packRepository, final WorldStem worldStem, final Optional<GameRules> gameRules, final DedicatedServerSettings settings, final DataFixer fixerUpper, final Services services, final @Nullable ManagementServer jsonRpcServer, final NotificationManager notificationManager) {
-      super(serverThread, levelStorageSource, packRepository, worldStem, gameRules, Proxy.NO_PROXY, fixerUpper, services, LoggingLevelLoadListener.forDedicatedServer(), true, notificationManager);
+      super(serverThread, levelStorageSource, packRepository, worldStem, gameRules, Proxy.NO_PROXY, fixerUpper, services, LoggingLevelLoadListener.forDedicatedServer(), true, notificationManager, (long)settings.getProperties().keyRotationPeriodSeconds * TimeUtil.MILLISECONDS_PER_SECOND);
       this.settings = settings;
       this.rconConsoleSource = new RconConsoleSource(this);
       this.serverTextFilter = ServerTextFilter.createFromConfig(settings.getProperties());
@@ -166,7 +169,7 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface 
             String line;
             try {
                while(!DedicatedServer.this.isStopped() && DedicatedServer.this.isRunning() && (line = reader.readLine()) != null) {
-                  DedicatedServer.this.handleConsoleInput(line, DedicatedServer.this.createCommandSourceStack());
+                  DedicatedServer.this.handleConsoleInput(line);
                }
             } catch (IOException e) {
                DedicatedServer.LOGGER.error("Exception handling console input", e);
@@ -203,7 +206,6 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface 
          this.setPort(properties.serverPort);
       }
 
-      this.initializeKeyPair();
       LOGGER.info("Starting Minecraft server on {}:{}", this.getLocalIp().isEmpty() ? "*" : this.getLocalIp(), this.getPort());
 
       try {
@@ -418,14 +420,19 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface 
       this.handleConsoleInputs();
    }
 
-   public void handleConsoleInput(final String msg, final CommandSourceStack source) {
-      this.consoleInput.add(new ConsoleInput(msg, source));
+   public void handleConsoleInput(final String msg) {
+      this.consoleInput.add(msg);
    }
 
    public void handleConsoleInputs() {
-      while(!this.consoleInput.isEmpty()) {
-         ConsoleInput input = (ConsoleInput)this.consoleInput.remove(0);
-         this.getCommands().performPrefixedCommand(input.source, input.msg);
+      String input;
+      while((input = (String)this.consoleInput.poll()) != null) {
+         CommandSourceStack source = this.createCommandSourceStack();
+         if (source == null) {
+            LOGGER.warn("Rejecting command '{}', server has not started", input);
+         } else {
+            this.getCommands().performPrefixedCommand(source, input);
+         }
       }
 
    }
@@ -520,6 +527,10 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface 
       this.settings.update((p) -> (DedicatedServerProperties)p.enableStatus.update(this.registryAccess(), enable));
    }
 
+   public boolean enableLegacyStatus() {
+      return this.getProperties().enableLegacyStatus;
+   }
+
    public boolean hidesOnlinePlayers() {
       return (Boolean)this.getProperties().hideOnlinePlayers.get();
    }
@@ -588,6 +599,10 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface 
    public boolean enforceSecureProfile() {
       DedicatedServerProperties properties = this.getProperties();
       return properties.enforceSecureProfile && properties.onlineMode && this.services.canValidateProfileKeys();
+   }
+
+   public @Nullable String statusContactDetails() {
+      return Strings.emptyToNull(this.getProperties().statusContactDetails);
    }
 
    public boolean logIPs() {
@@ -758,6 +773,11 @@ public class DedicatedServer extends MinecraftServer implements ServerInterface 
 
    public void setAcceptsTransfers(final boolean acceptTransfers) {
       this.settings.update((p) -> (DedicatedServerProperties)p.acceptsTransfers.update(this.registryAccess(), acceptTransfers));
+   }
+
+   public boolean acceptsConnection(final Connection connection, final ServerConnectionDetails details) {
+      DedicatedServerProperties properties = this.settings.getProperties();
+      return properties.allowedConnectionIds.isEmpty() ? true : properties.acceptsConnectionId(details.properties().get("_id"));
    }
 
    public ServerLinks serverLinks() {

@@ -11,6 +11,8 @@ import org.jspecify.annotations.Nullable;
 import org.lwjgl.PointerBuffer;
 
 public interface RenderPassBackend {
+   void nextSubpass();
+
    void pushDebugGroup(final Supplier<String> label);
 
    void popDebugGroup();
@@ -20,6 +22,8 @@ public interface RenderPassBackend {
    void setUniform(final int index, final @Nullable Object value);
 
    void pushConstants(ByteBuffer value);
+
+   void setViewport(int x, int y, int width, int height);
 
    void enableScissor(final int x, final int y, final int width, final int height);
 

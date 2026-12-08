@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -25,27 +26,23 @@ public class ItemDisplayWidget extends AbstractWidget {
       this.tooltip = tooltip;
    }
 
-   protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
       graphics.item(this.itemStack, this.getX() + this.offsetX, this.getY() + this.offsetY, 0);
       if (this.decorations) {
          graphics.itemDecorations(this.minecraft.font, this.itemStack, this.getX() + this.offsetX, this.getY() + this.offsetY, (String)null);
       }
 
-      if (this.isFocused()) {
-         graphics.outline(this.getX(), this.getY(), this.getWidth(), this.getHeight(), -1);
-      }
-
-      if (this.tooltip && this.isHovered()) {
-         this.extractTooltip(graphics, mouseX, mouseY);
-      }
-
-   }
-
-   protected void extractTooltip(final GuiGraphicsExtractor graphics, final int x, final int y) {
-      graphics.setTooltipForNextFrame(this.minecraft.font, this.itemStack, x, y);
    }
 
    protected void updateWidgetNarration(final NarrationElementOutput output) {
       output.add(NarratedElementType.TITLE, (Component)Component.translatable("narration.item", this.itemStack.getHoverName()));
+   }
+
+   protected void extractTooltipForNextRenderPass(final GuiGraphicsExtractor graphics) {
+      if (this.tooltip && (this.isHovered() || this.isFocused() && this.minecraft.getLastInputType().isKeyboard())) {
+         this.setTooltip(Tooltip.createForItem(Screen.getTooltipFromItem(this.minecraft, this.itemStack), this.itemStack));
+      }
+
+      super.extractTooltipForNextRenderPass(graphics);
    }
 }

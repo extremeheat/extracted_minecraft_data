@@ -1,12 +1,12 @@
 package net.minecraft.client.renderer.feature;
 
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -18,7 +18,7 @@ import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.feature.submit.SubmitNode;
 import net.minecraft.client.renderer.oit.OitStage;
 import net.minecraft.client.renderer.state.level.QuadParticleRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import org.jspecify.annotations.Nullable;
 
 public class QuadParticleFeatureRenderer implements FeatureRenderer<Submit> {
@@ -34,7 +34,7 @@ public class QuadParticleFeatureRenderer implements FeatureRenderer<Submit> {
       if (!submits.isEmpty()) {
          StagedVertexBuffer stagedVertexBuffer = context.stagedVertexBuffer();
          Map<SingleQuadParticle.Layer, StagedVertexBuffer.Draw> drawByLayer = new IdentityHashMap();
-         Map<SingleQuadParticle.Layer, AbstractTexture> textures = new IdentityHashMap();
+         Map<SingleQuadParticle.Layer, TextureHandle> textures = new IdentityHashMap();
 
          for(Submit submit : submits) {
             QuadParticleRenderState particles = submit.particles();
@@ -73,23 +73,21 @@ public class QuadParticleFeatureRenderer implements FeatureRenderer<Submit> {
       for(Map.Entry<SingleQuadParticle.Layer, StagedVertexBuffer.Draw> entry : group.layers.entrySet()) {
          StagedVertexBuffer.ExecuteInfo executeInfo = stagedBuffer.getExecuteInfo((StagedVertexBuffer.Draw)entry.getValue());
          if (executeInfo != null) {
-            renderPass.setPipeline(RenderSystem.getCompiledPipeline(stage != null ? getOitPipeline(stage, (SingleQuadParticle.Layer)entry.getKey()) : ((SingleQuadParticle.Layer)entry.getKey()).pipeline()));
+            RenderPipeline pipeline = (RenderPipeline)((SingleQuadParticle.Layer)entry.getKey()).pipelineProvider().apply(stage);
+            if (pipeline == null) {
+               String var10002 = String.valueOf(entry.getKey());
+               throw new IllegalStateException("No pipeline for particle layer " + var10002 + " with OIT stage " + String.valueOf(stage));
+            }
+
+            renderPass.setPipeline(RenderSystem.getCompiledPipeline(pipeline, renderPass.activeSubpass()));
             renderPass.setVertexBuffer(0, executeInfo.vertexBuffer().slice());
             renderPass.setIndexBuffer(executeInfo.indexBuffer(), executeInfo.indexType());
-            AbstractTexture texture = (AbstractTexture)group.textures.get(entry.getKey());
-            renderPass.setUniform("Sampler0", texture.getTextureView(), texture.getSampler());
+            TextureHandle texture = (TextureHandle)group.textures.get(entry.getKey());
+            renderPass.setUniform("Sampler0", texture.textureView(), texture.sampler());
             renderPass.drawIndexed(executeInfo.indexCount(), 1, executeInfo.firstIndex(), executeInfo.baseVertex(), 0);
          }
       }
 
-   }
-
-   private static RenderPipeline getOitPipeline(final OitStage stage, final SingleQuadParticle.Layer layer) {
-      if (layer.oitPipelineSet() == null) {
-         throw new IllegalStateException("OIT pipeline set for particle layer not specified.");
-      } else {
-         return layer.oitPipelineSet().getPipeline(stage);
-      }
    }
 
    public void finishExecute(final FeatureFrameContext context) {
@@ -97,7 +95,7 @@ public class QuadParticleFeatureRenderer implements FeatureRenderer<Submit> {
       this.dynamicTransforms = null;
    }
 
-   private static record PreparedGroup(Map<SingleQuadParticle.Layer, StagedVertexBuffer.Draw> layers, Map<SingleQuadParticle.Layer, AbstractTexture> textures, boolean translucent) {
+   private static record PreparedGroup(Map<SingleQuadParticle.Layer, StagedVertexBuffer.Draw> layers, Map<SingleQuadParticle.Layer, TextureHandle> textures, boolean translucent) {
       private PreparedGroup {
          super();
       }

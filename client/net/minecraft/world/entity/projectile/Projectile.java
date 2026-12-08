@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -18,7 +19,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityReference;
-import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoveSimulationType;
@@ -50,6 +50,7 @@ public abstract class Projectile extends Entity implements TraceableEntity {
    private static final String TAG_LEFT_OWNER = "LeftOwner";
    private static final String TAG_HAS_BEEN_SHOT = "HasBeenShot";
    private static final String TAG_CAN_BREAK = "can_break";
+   private static final double TRAJECTORY_RISE_COEFFICIENT = 4.0;
    protected @Nullable EntityReference<Entity> owner;
    private @Nullable AdventureModePredicate canBreak;
    private boolean leftOwner = false;
@@ -146,7 +147,7 @@ public abstract class Projectile extends Entity implements TraceableEntity {
       Entity owner = this.getOwner();
       if (owner != null) {
          AABB aabb = this.getBoundingBox().expandTowards(this.getDeltaMovement()).inflate(1.0);
-         return owner.getRootVehicle().getSelfAndPassengers().filter(EntitySelector.CAN_BE_PICKED).noneMatch((entity) -> aabb.intersects(entity.getBoundingBox()));
+         return owner.getRootVehicle().getSelfAndPassengers().noneMatch((entity) -> aabb.intersects(entity.getBoundingBox()));
       } else {
          return true;
       }
@@ -173,35 +174,45 @@ public abstract class Projectile extends Entity implements TraceableEntity {
       float zd = Mth.cos((double)(yRot * 0.017453292F)) * Mth.cos((double)(xRot * 0.017453292F));
       this.shoot((double)xd, (double)yd, (double)zd, pow, uncertainty);
       Vec3 sourceMovement = source.getKnownMovement();
-      this.setDeltaMovement(this.getDeltaMovement().add(sourceMovement.x, source.onGround() ? 0.0 : sourceMovement.y, sourceMovement.z));
+      this.addDeltaMovement(sourceMovement.x, source.onGround() ? 0.0 : sourceMovement.y, sourceMovement.z);
    }
 
    public void onAboveBubbleColumn(final boolean dragDown, final BlockPos pos) {
       double yd = dragDown ? -0.03 : 0.1;
-      this.setDeltaMovement(this.getDeltaMovement().add(0.0, yd, 0.0));
+      this.addDeltaMovement(0.0, yd, 0.0);
       sendBubbleColumnParticles(this.level(), pos);
    }
 
    public void onInsideBubbleColumn(final boolean dragDown) {
       double yd = dragDown ? -0.03 : 0.06;
-      this.setDeltaMovement(this.getDeltaMovement().add(0.0, yd, 0.0));
+      this.addDeltaMovement(0.0, yd, 0.0);
       this.resetFallDistance();
    }
 
-   public boolean canBreakBlockInAdventureMode(final ServerLevel level, final BlockInWorld blockInWorld) {
-      Entity owner = this.getOwner();
-      GameType worldGameMode = level.getServer().getDefaultGameType();
-      if (owner != null || worldGameMode == GameType.ADVENTURE) {
-         if (owner instanceof Player) {
-            Player player = (Player)owner;
-            if (player.gameMode() != GameType.ADVENTURE) {
-               return true;
-            }
-         }
+   public void addBubbleParticles(final Vec3 position) {
+      Vec3 movement = this.getDeltaMovement();
 
-         return this.canBreak != null && this.canBreak.test(blockInWorld);
-      } else {
+      for(int i = 0; i < 4; ++i) {
+         float s = 0.25F;
+         this.level().addParticle(ParticleTypes.BUBBLE, position.x - movement.x * 0.25, position.y - movement.y * 0.25, position.z - movement.z * 0.25, movement.x, movement.y, movement.z);
+      }
+
+   }
+
+   public boolean ownerCanBreakBlock(final ServerLevel level, final BlockInWorld blockInWorld) {
+      if (this.canBreak != null && this.canBreak.test(blockInWorld)) {
          return true;
+      } else {
+         Entity owner = this.getOwner();
+         GameType worldGameMode = level.getServer().getDefaultGameType();
+         if (owner == null) {
+            return worldGameMode != GameType.ADVENTURE;
+         } else if (owner instanceof Player) {
+            Player player = (Player)owner;
+            return player.gameMode() != GameType.ADVENTURE;
+         } else {
+            return (Boolean)level.getGameRules().get(GameRules.MOB_GRIEFING);
+         }
       }
    }
 
@@ -333,7 +344,7 @@ public abstract class Projectile extends Entity implements TraceableEntity {
          return false;
       } else {
          Entity owner = this.getOwner();
-         return owner == null || this.leftOwner || !owner.isPassengerOfSameVehicle(entity);
+         return owner == null || this.leftOwner || !owner.isPartOfSameEntityGraph(entity);
       }
    }
 
@@ -380,7 +391,7 @@ public abstract class Projectile extends Entity implements TraceableEntity {
    }
 
    public boolean mayBreak(final ServerLevel level, final BlockPos pos) {
-      return this.is(EntityTypeTags.IMPACT_PROJECTILES) && (Boolean)level.getGameRules().get(GameRules.PROJECTILES_CAN_BREAK_BLOCKS) && this.canBreakBlockInAdventureMode(level, new BlockInWorld(level, pos, false));
+      return this.is(EntityTypeTags.IMPACT_PROJECTILES) && (Boolean)level.getGameRules().get(GameRules.PROJECTILES_CAN_BREAK_BLOCKS) && this.ownerCanBreakBlock(level, new BlockInWorld(level, pos, false));
    }
 
    public boolean isPickable() {
@@ -411,6 +422,10 @@ public abstract class Projectile extends Entity implements TraceableEntity {
 
    public MoveSimulationType getMoveSimulationType() {
       return MoveSimulationType.SERVER_AND_CLIENT;
+   }
+
+   public double getTrajectoryCorrectionFactor() {
+      return this.getGravity() * 4.0;
    }
 
    @FunctionalInterface

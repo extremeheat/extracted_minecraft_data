@@ -8,10 +8,12 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 public class FrameBufferCache {
+   private final GlStateManager stateManager;
    private final Object2IntMap<CacheKey> cache = new Object2IntOpenHashMap();
 
-   public FrameBufferCache() {
+   public FrameBufferCache(final GlStateManager stateManager) {
       super();
+      this.stateManager = stateManager;
    }
 
    public int getFbo(final DirectStateAccess dsa, final List<@Nullable FrameBufferAttachment> colorTextures, final @Nullable FrameBufferAttachment depthTexture) {
@@ -45,7 +47,10 @@ public class FrameBufferCache {
          depthAttachment.addAssociatedFbo(key);
       }
 
-      dsa.bindFrameBufferTextures(fbo, colorIds, mipLevels, depthAttachment == null ? 0 : depthAttachment.glId(), depthAttachment == null ? 0 : depthAttachment.fboMipLevel(), 0);
+      int depthMipLevel = depthAttachment == null ? 0 : depthAttachment.fboMipLevel();
+      int depthId = depthAttachment != null && depthAttachment.getFormat().hasDepthAspect() ? depthAttachment.glId() : 0;
+      int stencilId = depthAttachment != null && depthAttachment.getFormat().hasStencilAspect() ? depthAttachment.glId() : 0;
+      dsa.bindFrameBufferTextures(fbo, colorIds, mipLevels, depthId, depthId != 0 ? depthMipLevel : 0, stencilId, stencilId != 0 ? depthMipLevel : 0, 0);
       return fbo;
    }
 
@@ -58,7 +63,7 @@ public class FrameBufferCache {
          }
 
          int fboId = this.cache.removeInt(key);
-         GlStateManager._glDeleteFramebuffers(fboId);
+         this.stateManager._glDeleteFramebuffers(fboId);
       }
    }
 

@@ -8,50 +8,60 @@ import com.mojang.authlib.exceptions.InsufficientPrivilegesException;
 import com.mojang.authlib.exceptions.InvalidCredentialsException;
 import com.mojang.authlib.exceptions.UserBannedException;
 import com.mojang.logging.LogUtils;
-import java.math.BigInteger;
-import java.security.PublicKey;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
+import javax.crypto.spec.IvParameterSpec;
 import net.minecraft.CrashReport;
 import net.minecraft.CrashReportCategory;
 import net.minecraft.CrashReportDetail;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.ClientBrandRetriever;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.commands.SuggestionBox;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
-import net.minecraft.network.PacketSendListener;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.common.ServerboundCustomPayloadPacket;
 import net.minecraft.network.protocol.common.custom.BrandPayload;
+import net.minecraft.network.protocol.common.custom.ModListPayload;
 import net.minecraft.network.protocol.configuration.ConfigurationProtocols;
 import net.minecraft.network.protocol.cookie.ClientboundCookieRequestPacket;
 import net.minecraft.network.protocol.cookie.ServerboundCookieResponsePacket;
 import net.minecraft.network.protocol.login.ClientLoginPacketListener;
+import net.minecraft.network.protocol.login.ClientboundApplyOptionsPacket;
 import net.minecraft.network.protocol.login.ClientboundCustomQueryPacket;
-import net.minecraft.network.protocol.login.ClientboundHelloPacket;
-import net.minecraft.network.protocol.login.ClientboundLoginCompressionPacket;
+import net.minecraft.network.protocol.login.ClientboundKeyPacket;
 import net.minecraft.network.protocol.login.ClientboundLoginDisconnectPacket;
 import net.minecraft.network.protocol.login.ClientboundLoginFinishedPacket;
+import net.minecraft.network.protocol.login.ClientboundSetupCompressionPacket;
+import net.minecraft.network.protocol.login.ConnectionOptionsPacket;
+import net.minecraft.network.protocol.login.ServerLoginPacketListener;
 import net.minecraft.network.protocol.login.ServerboundCustomQueryAnswerPacket;
 import net.minecraft.network.protocol.login.ServerboundKeyPacket;
 import net.minecraft.network.protocol.login.ServerboundLoginAcknowledgedPacket;
+import net.minecraft.network.protocol.login.ServerboundOptionsAppliedPacket;
 import net.minecraft.network.protocol.login.custom.CustomQueryAnswerPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.ServerLinks;
-import net.minecraft.util.Crypt;
 import net.minecraft.util.Util;
+import net.minecraft.util.crypto.CryptException;
+import net.minecraft.util.crypto.PublicPeerInfo;
+import net.minecraft.util.crypto.SessionKeyExchange;
+import net.minecraft.util.crypto.SessionKeys;
+import net.minecraft.util.crypto.StreamCryptoUtils;
 import net.minecraft.world.flag.FeatureFlags;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -71,6 +81,9 @@ public class ClientHandshakePacketListenerImpl implements ClientLoginPacketListe
    private final boolean wasTransferredTo;
    private final Map<UUID, PlayerInfo> seenPlayers;
    private final boolean seenInsecureChatWarning;
+   private @Nullable SessionKeys pendingSessionKeys;
+   private StreamCryptoUtils.@Nullable IVPair pendingIvSeeds;
+   private int pendingCompressionThreshold;
    private final AtomicReference<State> state;
 
    public ClientHandshakePacketListenerImpl(final Connection connection, final Minecraft minecraft, final @Nullable ServerData serverData, final @Nullable Screen parent, final boolean newWorld, final @Nullable Duration worldLoadDuration, final Consumer<Component> updateStatus, final LevelLoadTracker levelLoadTracker, final @Nullable TransferState transferState) {
@@ -102,28 +115,26 @@ public class ClientHandshakePacketListenerImpl implements ClientLoginPacketListe
       this.updateStatus.accept(newState.message);
    }
 
-   public void handleHello(final ClientboundHelloPacket packet) {
+   public void handleKey(final ClientboundKeyPacket packet) {
       this.switchState(ClientHandshakePacketListenerImpl.State.AUTHORIZING);
 
-      Cipher decryptCipher;
-      Cipher encryptCipher;
-      String digest;
-      ServerboundKeyPacket setKeyPacket;
+      SessionKeys sessionKeys;
+      byte[] signature;
       try {
-         SecretKey secretKey = Crypt.generateSecretKey();
-         PublicKey publicKey = packet.getPublicKey();
-         digest = (new BigInteger(Crypt.digestData(packet.getServerId(), publicKey, secretKey))).toString(16);
-         decryptCipher = Crypt.getCipher(2, secretKey);
-         encryptCipher = Crypt.getCipher(1, secretKey);
-         byte[] challenge = packet.getChallenge();
-         setKeyPacket = new ServerboundKeyPacket(secretKey, publicKey, challenge);
+         String clientName = this.minecraft.getUser().getName();
+         int protocolVersion = SharedConstants.getCurrentVersion().protocolVersion();
+         SessionKeyExchange sessionKeyExchange = SessionKeyExchange.createClientSide(clientName, protocolVersion, packet.salt(), packet.shouldAuthenticate());
+         PublicPeerInfo serverInfo = new PublicPeerInfo(packet.serverKey(), packet.serverId());
+         sessionKeys = sessionKeyExchange.createSessionKeys(serverInfo);
+         signature = sessionKeys.computeIntegrityDigest();
       } catch (Exception e) {
          throw new IllegalStateException("Protocol error", e);
       }
 
+      this.pendingIvSeeds = (new StreamCryptoUtils.IVGenerator(signature)).generatePair();
       if (packet.shouldAuthenticate()) {
          Util.ioPool().execute(() -> {
-            Component error = this.authenticateServer(digest);
+            Component error = this.authenticateServer(sessionKeys.computeKeysAuthenticationDigest());
             if (error != null) {
                if (this.serverData == null || !this.serverData.isLan()) {
                   this.connection.disconnect(error);
@@ -133,17 +144,19 @@ public class ClientHandshakePacketListenerImpl implements ClientLoginPacketListe
                LOGGER.warn("Authentication failed: {}", error.getString());
             }
 
-            this.setEncryption(setKeyPacket, decryptCipher, encryptCipher);
+            this.sendKeys(sessionKeys, signature);
          });
       } else {
-         this.setEncryption(setKeyPacket, decryptCipher, encryptCipher);
+         this.sendKeys(sessionKeys, signature);
       }
 
    }
 
-   private void setEncryption(final ServerboundKeyPacket setKeyPacket, final Cipher decryptCipher, final Cipher encryptCipher) {
+   private void sendKeys(final SessionKeys sessionKeys, final byte[] signature) {
+      this.pendingSessionKeys = sessionKeys;
       this.switchState(ClientHandshakePacketListenerImpl.State.ENCRYPTING);
-      this.connection.send(setKeyPacket, PacketSendListener.thenRun(() -> this.connection.setEncryptionKey(decryptCipher, encryptCipher)));
+      PublicPeerInfo clientPeerInfo = sessionKeys.peerInfo(SessionKeyExchange.DEFAULT_CLIENT_SIDE);
+      this.connection.send(new ServerboundKeyPacket(clientPeerInfo.publicKey(), signature));
    }
 
    private @Nullable Component authenticateServer(final String digest) {
@@ -166,10 +179,11 @@ public class ClientHandshakePacketListenerImpl implements ClientLoginPacketListe
    public void handleLoginFinished(final ClientboundLoginFinishedPacket packet) {
       this.switchState(ClientHandshakePacketListenerImpl.State.JOINING);
       GameProfile localGameProfile = packet.gameProfile();
-      this.connection.setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, new ClientConfigurationPacketListenerImpl(this.minecraft, this.connection, new CommonListenerCookie(this.levelLoadTracker, localGameProfile, this.minecraft.getTelemetryManager().createWorldSessionManager(this.newWorld, this.worldLoadDuration, this.minigameName, packet.sessionId()), ClientRegistryLayer.createRegistryAccess().compositeAccess(), FeatureFlags.DEFAULT_FLAGS, (String)null, this.serverData, this.parent, this.cookies, (ChatComponent.State)null, Map.of(), ServerLinks.EMPTY, this.seenPlayers, false)));
-      this.connection.send(ServerboundLoginAcknowledgedPacket.INSTANCE);
+      this.connection.setupInboundProtocol(ConfigurationProtocols.CLIENTBOUND, new ClientConfigurationPacketListenerImpl(this.minecraft, this.connection, new CommonListenerCookie(this.levelLoadTracker, localGameProfile, this.minecraft.getTelemetryManager().createWorldSessionManager(this.newWorld, this.worldLoadDuration, this.minigameName, packet.sessionId()), ClientRegistryLayer.createRegistryAccess().compositeAccess(), FeatureFlags.DEFAULT_FLAGS, (String)null, this.serverData, this.parent, this.cookies, (ChatComponent.State)null, Map.of(), ServerLinks.EMPTY, this.seenPlayers, false, SuggestionBox.EMPTY)));
+      this.applyConnectionOptions(packet.options(), ServerboundLoginAcknowledgedPacket.INSTANCE);
       this.connection.setupOutboundProtocol(ConfigurationProtocols.SERVERBOUND);
       this.connection.send(new ServerboundCustomPayloadPacket(new BrandPayload(ClientBrandRetriever.getClientModName())));
+      this.connection.send(new ServerboundCustomPayloadPacket(ModListPayload.createClient()));
       this.connection.send(new ServerboundClientInformationPacket(this.minecraft.options.buildPlayerInformation()));
    }
 
@@ -191,11 +205,8 @@ public class ClientHandshakePacketListenerImpl implements ClientLoginPacketListe
       this.connection.disconnect(packet.reason());
    }
 
-   public void handleCompression(final ClientboundLoginCompressionPacket packet) {
-      if (!this.connection.isMemoryConnection()) {
-         this.connection.setupCompression(packet.getCompressionThreshold(), false);
-      }
-
+   public void handleCompression(final ClientboundSetupCompressionPacket packet) {
+      this.pendingCompressionThreshold = packet.compressionThreshold();
    }
 
    public void handleCustomQuery(final ClientboundCustomQueryPacket packet) {
@@ -209,6 +220,58 @@ public class ClientHandshakePacketListenerImpl implements ClientLoginPacketListe
 
    public void handleRequestCookie(final ClientboundCookieRequestPacket packet) {
       this.connection.send(new ServerboundCookieResponsePacket(packet.key(), (byte[])this.cookies.get(packet.key())));
+   }
+
+   public void handleEnableOptions(final ClientboundApplyOptionsPacket packet) {
+      this.applyConnectionOptions(packet.options(), ServerboundOptionsAppliedPacket.INSTANCE);
+   }
+
+   private void applyConnectionOptions(final @ConnectionOptionsPacket.Flags byte options, final Packet<? extends ServerLoginPacketListener> response) {
+      this.applyInboundConnectionOptions(options);
+      this.connection.send(response);
+      this.applyOutboundConnectionOptions(options);
+      if (ConnectionOptionsPacket.isEncryption(options)) {
+         this.pendingSessionKeys = null;
+      }
+
+   }
+
+   private void applyInboundConnectionOptions(final @ConnectionOptionsPacket.Flags byte options) {
+      if (ConnectionOptionsPacket.isEncryption(options)) {
+         SessionKeys sessionKeys = (SessionKeys)Objects.requireNonNull(this.pendingSessionKeys, "Key not initialized");
+         SecretKey secretKey = sessionKeys.inboundStreamKey(SessionKeyExchange.DEFAULT_CLIENT_SIDE);
+         IvParameterSpec ivs = ((StreamCryptoUtils.IVPair)Objects.requireNonNull(this.pendingIvSeeds)).serverToClient();
+
+         try {
+            this.connection.setInboundEncryptionKey(StreamCryptoUtils.getCipher(2, secretKey, ivs));
+         } catch (CryptException e) {
+            throw new IllegalStateException("Failed to setup inbound key", e);
+         }
+      }
+
+      if (ConnectionOptionsPacket.isCompression(options)) {
+         this.connection.setupInboundCompression(this.pendingCompressionThreshold, false);
+      }
+
+   }
+
+   private void applyOutboundConnectionOptions(final @ConnectionOptionsPacket.Flags byte options) {
+      if (ConnectionOptionsPacket.isEncryption(options)) {
+         SessionKeys sessionKeys = (SessionKeys)Objects.requireNonNull(this.pendingSessionKeys, "Key not initialized");
+         SecretKey secretKey = sessionKeys.outboundStreamKey(SessionKeyExchange.DEFAULT_CLIENT_SIDE);
+         IvParameterSpec ivs = ((StreamCryptoUtils.IVPair)Objects.requireNonNull(this.pendingIvSeeds)).clientToServer();
+
+         try {
+            this.connection.setOutboundEncryptionKey(StreamCryptoUtils.getCipher(1, secretKey, ivs));
+         } catch (CryptException e) {
+            throw new IllegalStateException("Failed to setup outbound key", e);
+         }
+      }
+
+      if (ConnectionOptionsPacket.isCompression(options)) {
+         this.connection.setupOutboundCompression(this.pendingCompressionThreshold);
+      }
+
    }
 
    public void fillListenerSpecificCrashDetails(final CrashReport report, final CrashReportCategory connectionDetails) {

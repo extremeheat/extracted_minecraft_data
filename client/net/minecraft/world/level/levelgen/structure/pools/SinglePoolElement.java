@@ -2,13 +2,13 @@ package net.minecraft.world.level.levelgen.structure.pools;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -29,6 +29,7 @@ import net.minecraft.world.level.block.state.properties.StructureMode;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.BlockIgnoreProcessor;
+import net.minecraft.world.level.levelgen.structure.templatesystem.CornerConstraint;
 import net.minecraft.world.level.levelgen.structure.templatesystem.JigsawReplacementProcessor;
 import net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
@@ -62,8 +63,8 @@ public class SinglePoolElement extends StructurePoolElement {
       return TEMPLATE_CODEC.fieldOf("location").forGetter((t) -> t.template);
    }
 
-   protected SinglePoolElement(final Either<Identifier, StructureTemplate> template, final Holder<StructureProcessorList> processors, final StructureTemplatePool.Projection projection, final Optional<LiquidSettings> overrideLiquidSettings) {
-      super(projection);
+   protected SinglePoolElement(final Either<Identifier, StructureTemplate> template, final Holder<StructureProcessorList> processors, final StructureTemplatePool.Projection projection, final Optional<LiquidSettings> overrideLiquidSettings, final Optional<CornerConstraint> cornerConstraint) {
+      super(projection, cornerConstraint);
       this.template = template;
       this.processors = processors;
       this.overrideLiquidSettings = overrideLiquidSettings;
@@ -77,13 +78,13 @@ public class SinglePoolElement extends StructurePoolElement {
    private StructureTemplate getTemplate(final StructureTemplateManager structureTemplateManager) {
       Either var10000 = this.template;
       Objects.requireNonNull(structureTemplateManager);
-      return (StructureTemplate)var10000.map(structureTemplateManager::getOrCreate, Function.identity());
+      return (StructureTemplate)var10000.map(structureTemplateManager::getOrEmpty, Function.identity());
    }
 
    public List<StructureTemplate.StructureBlockInfo> getDataMarkers(final StructureTemplateManager structureTemplateManager, final BlockPos position, final Rotation rotation, final boolean absolute) {
       StructureTemplate template = this.getTemplate(structureTemplateManager);
       List<StructureTemplate.StructureBlockInfo> structureBlocks = template.filterBlocks(position, (new StructurePlaceSettings()).setRotation(rotation), Blocks.STRUCTURE_BLOCK, absolute);
-      List<StructureTemplate.StructureBlockInfo> dataMarkers = Lists.newArrayList();
+      List<StructureTemplate.StructureBlockInfo> dataMarkers = new ArrayList();
 
       for(StructureTemplate.StructureBlockInfo info : structureBlocks) {
          CompoundTag nbt = info.nbt();
@@ -166,6 +167,6 @@ public class SinglePoolElement extends StructurePoolElement {
 
    static {
       TEMPLATE_CODEC = Codec.of(SinglePoolElement::encodeTemplate, Identifier.CODEC.map(Either::left));
-      CODEC = RecordCodecBuilder.mapCodec((i) -> i.group(templateCodec(), processorsCodec(), projectionCodec(), overrideLiquidSettingsCodec()).apply(i, SinglePoolElement::new));
+      CODEC = RecordCodecBuilder.mapCodec((i) -> i.group(templateCodec(), processorsCodec(), projectionCodec(), overrideLiquidSettingsCodec(), cornerConstraintCodec()).apply(i, SinglePoolElement::new));
    }
 }

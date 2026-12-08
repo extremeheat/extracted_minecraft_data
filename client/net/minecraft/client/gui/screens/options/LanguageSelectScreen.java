@@ -42,7 +42,7 @@ public class LanguageSelectScreen extends OptionsSubScreen {
       LinearLayout header = (LinearLayout)this.layout.addToHeader(LinearLayout.vertical().spacing(4));
       header.defaultCellSetting().alignHorizontallyCenter();
       header.addChild(new StringWidget(this.title, this.font));
-      this.search = (EditBox)header.addChild(new EditBox(this.font, 0, 0, 200, 15, Component.empty()));
+      this.search = (EditBox)header.addChild(new EditBox(this.font, 0, 0, 200, 15, SEARCH_HINT));
       this.search.setHint(SEARCH_HINT);
       this.search.setResponder((string) -> {
          if (this.languageSelectionList != null) {
@@ -127,7 +127,17 @@ public class LanguageSelectScreen extends OptionsSubScreen {
       private void filterEntries(final String filter) {
          SortedMap<String, LanguageInfo> languages = LanguageSelectScreen.this.languageManager.getLanguages();
          List<Entry> filteredEntries = languages.entrySet().stream().filter((entry) -> filter.isEmpty() || ((LanguageInfo)entry.getValue()).name().toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)) || ((LanguageInfo)entry.getValue()).region().toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT))).map((entry) -> new Entry((String)entry.getKey(), (LanguageInfo)entry.getValue())).toList();
+         Entry selected = (Entry)this.getSelected();
          this.replaceEntries(filteredEntries);
+         if (selected != null) {
+            filteredEntries.forEach((entry) -> {
+               if (entry.code.equals(selected.code)) {
+                  this.setSelected(entry);
+               }
+
+            });
+         }
+
          this.refreshScrollAmount();
       }
 
@@ -146,7 +156,7 @@ public class LanguageSelectScreen extends OptionsSubScreen {
             this.language = language.toComponent();
          }
 
-         public void extractContent(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final boolean hovered, final float a) {
+         public void extractContent(final GuiGraphicsExtractor graphics, final boolean hovered) {
             Font var10001 = LanguageSelectScreen.this.font;
             Component var10002 = this.language;
             int var10003 = LanguageSelectionList.this.width / 2;
@@ -166,12 +176,16 @@ public class LanguageSelectScreen extends OptionsSubScreen {
          }
 
          public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {
-            this.select();
-            if (doubleClick) {
-               LanguageSelectScreen.this.onDone();
-            }
+            if (event.isLeftMouse()) {
+               this.select();
+               if (doubleClick) {
+                  LanguageSelectScreen.this.onDone();
+               }
 
-            return super.mouseClicked(event, doubleClick);
+               return true;
+            } else {
+               return false;
+            }
          }
 
          private void select() {

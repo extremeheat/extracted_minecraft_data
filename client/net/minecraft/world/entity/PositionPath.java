@@ -2,10 +2,8 @@ package net.minecraft.world.entity;
 
 import io.netty.buffer.ByteBuf;
 import java.util.List;
-import java.util.function.IntFunction;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.util.ByIdMap;
 import net.minecraft.world.phys.Vec3;
 
 public sealed interface PositionPath {
@@ -19,8 +17,8 @@ public sealed interface PositionPath {
       return new Linear(position);
    }
 
-   static PositionPath stepped(final List<PositionStep> steps) {
-      return new Stepped(steps);
+   static PositionPath stepped(final List<PositionStep> steps, final boolean startImmediately) {
+      return new Stepped(steps, startImmediately);
    }
 
    public static record Linear(Vec3 endPosition) implements PositionPath {
@@ -39,11 +37,11 @@ public sealed interface PositionPath {
       }
    }
 
-   public static record Stepped(Vec3 endPosition, List<PositionStep> steps) implements PositionPath {
+   public static record Stepped(Vec3 endPosition, List<PositionStep> steps, boolean startImmediately) implements PositionPath {
       public static final StreamCodec<ByteBuf, Stepped> STREAM_CODEC;
 
-      public Stepped(final List<PositionStep> steps) {
-         this(((PositionStep)steps.getLast()).position(), steps);
+      public Stepped(final List<PositionStep> steps, final boolean startImmediately) {
+         this(((PositionStep)steps.getLast()).position(), steps, startImmediately);
       }
 
       public Stepped {
@@ -55,20 +53,25 @@ public sealed interface PositionPath {
       }
 
       static {
-         STREAM_CODEC = PositionStep.STREAM_CODEC.apply(ByteBufCodecs.list()).map(Stepped::new, Stepped::steps);
+         STREAM_CODEC = StreamCodec.composite(PositionStep.STREAM_CODEC.apply(ByteBufCodecs.list()), Stepped::steps, ByteBufCodecs.BOOL, Stepped::startImmediately, Stepped::new);
       }
    }
 
    public static enum Type {
-      LINEAR(PositionPath.Linear.STREAM_CODEC),
-      STEPPED(PositionPath.Stepped.STREAM_CODEC);
+      LINEAR(0, PositionPath.Linear.STREAM_CODEC),
+      STEPPED(1, PositionPath.Stepped.STREAM_CODEC);
 
-      public static final IntFunction<Type> BY_ID = ByIdMap.<Type>continuous(Enum::ordinal, values(), ByIdMap.OutOfBoundsStrategy.ZERO);
-      public static final StreamCodec<ByteBuf, Type> STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, Enum::ordinal);
+      public static final StreamCodec<ByteBuf, Type> STREAM_CODEC = ByteBufCodecs.enumCodec(Type.class, Type::getId);
+      private final int id;
       private final StreamCodec<ByteBuf, ? extends PositionPath> streamCodec;
 
-      private Type(final StreamCodec<ByteBuf, ? extends PositionPath> streamCodec) {
+      private Type(final int id, final StreamCodec<ByteBuf, ? extends PositionPath> streamCodec) {
+         this.id = id;
          this.streamCodec = streamCodec;
+      }
+
+      public int getId() {
+         return this.id;
       }
 
       public StreamCodec<ByteBuf, ? extends PositionPath> streamCodec() {

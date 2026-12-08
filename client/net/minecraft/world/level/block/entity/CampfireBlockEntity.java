@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponentGetter;
 import net.minecraft.core.component.DataComponentMap;
@@ -14,7 +14,6 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.util.Mth;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Clearable;
@@ -86,7 +85,7 @@ public class CampfireBlockEntity extends BlockEntity implements Clearable {
       for(int slot = 0; slot < entity.items.size(); ++slot) {
          if (entity.cookingProgress[slot] > 0) {
             changed = true;
-            entity.cookingProgress[slot] = Mth.clamp(entity.cookingProgress[slot] - 2, 0, entity.cookingTime[slot]);
+            entity.cookingProgress[slot] = Math.clamp((long)(entity.cookingProgress[slot] - 2), 0, Math.max(0, entity.cookingTime[slot]));
          }
       }
 
@@ -145,7 +144,7 @@ public class CampfireBlockEntity extends BlockEntity implements Clearable {
       return ClientboundBlockEntityDataPacket.create(this);
    }
 
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       try (ProblemReporter.ScopedCollector reporter = new ProblemReporter.ScopedCollector(this.problemPath(), LOGGER)) {
          TagValueOutput output = TagValueOutput.createWithContext(reporter, registries);
          ContainerHelper.saveAllItems(output, this.items, true);

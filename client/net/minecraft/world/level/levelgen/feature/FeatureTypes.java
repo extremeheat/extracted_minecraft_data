@@ -2,9 +2,10 @@ package net.minecraft.world.level.levelgen.feature;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.Registry;
+import net.minecraft.core.WritableRegistry;
 
 public interface FeatureTypes {
-   static MapCodec<? extends Feature> bootstrap(final Registry<MapCodec<? extends Feature>> registry) {
+   static void bootstrap(final WritableRegistry<MapCodec<? extends Feature>> registry) {
       Registry.register(registry, (String)"bamboo", BambooFeature.CODEC);
       Registry.register(registry, (String)"block_blob", BlockBlobFeature.CODEC);
       Registry.register(registry, (String)"block_column", BlockColumnFeature.CODEC);
@@ -14,6 +15,7 @@ public interface FeatureTypes {
       Registry.register(registry, (String)"chorus_plant", ChorusPlantFeature.CODEC);
       Registry.register(registry, (String)"coral_claw", CoralClawFeature.CODEC);
       Registry.register(registry, (String)"coral_tree", CoralTreeFeature.CODEC);
+      Registry.register(registry, (String)"crevasse", CrevasseFeature.CODEC);
       Registry.register(registry, (String)"delta_feature", DeltaFeature.CODEC);
       Registry.register(registry, (String)"disk", DiskFeature.CODEC);
       Registry.register(registry, (String)"end_gateway", EndGatewayFeature.CODEC);
@@ -31,7 +33,7 @@ public interface FeatureTypes {
       Registry.register(registry, (String)"huge_red_mushroom", HugeRedMushroomFeature.CODEC);
       Registry.register(registry, (String)"iceberg", IcebergFeature.CODEC);
       Registry.register(registry, (String)"lake", LakeFeature.CODEC);
-      Registry.register(registry, (String)"large_dripstone", LargeDripstoneFeature.CODEC);
+      Registry.register(registry, (String)"large_speleothem", LargeSpeleothemFeature.CODEC);
       Registry.register(registry, (String)"monster_room", MonsterRoomFeature.CODEC);
       Registry.register(registry, (String)"multiface_growth", MultifaceGrowthFeature.CODEC);
       Registry.register(registry, (String)"netherrack_replace_blobs", ReplaceBlobsFeature.CODEC);
@@ -62,6 +64,6 @@ public interface FeatureTypes {
       Registry.register(registry, (String)"vines", VinesFeature.CODEC);
       Registry.register(registry, (String)"void_start_platform", VoidStartPlatformFeature.CODEC);
       Registry.register(registry, (String)"waterlogged_vegetation_patch", WaterloggedVegetationPatchFeature.CODEC);
-      return (MapCodec)Registry.register(registry, (String)"weighted_random_selector", WeightedRandomSelectorFeature.CODEC);
+      Registry.register(registry, (String)"weighted_random_selector", WeightedRandomSelectorFeature.CODEC);
    }
 }

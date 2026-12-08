@@ -2,7 +2,6 @@ package net.minecraft.world.level.biome;
 
 import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -141,15 +140,15 @@ public class Climate {
       }
 
       private static <T> List<SubTree<T>> bucketize(final List<? extends Node<T>> nodes, final int childrenPerNode) {
-         List<SubTree<T>> buckets = Lists.newArrayList();
-         List<Node<T>> children = Lists.newArrayList();
+         List<SubTree<T>> buckets = new ArrayList();
+         List<Node<T>> children = new ArrayList();
          int expectedChildrenCount = (int)Math.pow((double)childrenPerNode, Math.floor(Math.log((double)nodes.size() - 0.01) / Math.log((double)childrenPerNode)));
 
          for(Node<T> child : nodes) {
             children.add(child);
             if (children.size() >= expectedChildrenCount) {
                buckets.add(new SubTree(children));
-               children = Lists.newArrayList();
+               children = new ArrayList();
             }
          }
 
@@ -175,7 +174,7 @@ public class Climate {
             throw new IllegalArgumentException("SubTree needs at least one child");
          } else {
             int dimensions = 7;
-            List<Parameter> bounds = Lists.newArrayList();
+            List<Parameter> bounds = new ArrayList();
 
             for(int d = 0; d < 7; ++d) {
                bounds.add((Object)null);
@@ -275,7 +274,34 @@ public class Climate {
       private final RTree<T> index;
 
       public static <T> Codec<ParameterList<T>> codec(final MapCodec<T> valueCodec) {
-         return ExtraCodecs.nonEmptyList(RecordCodecBuilder.create((i) -> i.group(Climate.ParameterPoint.CODEC.fieldOf("parameters").forGetter(Pair::getFirst), valueCodec.forGetter(Pair::getSecond)).apply(i, Pair::of)).listOf()).xmap(ParameterList::new, ParameterList::values);
+         return ExtraCodecs.nonEmptyList(RecordCodecBuilder.create((i) -> i.group(Climate.ParameterPoint.CODEC.fieldOf("parameters").forGetter(Pair::getFirst), valueCodec.forGetter(Pair::getSecond)).apply(i, Pair::of)).listOf()).validate(ParameterList::validate).xmap(ParameterList::new, ParameterList::values);
+      }
+
+      private static <T> DataResult<List<Pair<ParameterPoint, T>>> validate(final List<Pair<ParameterPoint, T>> values) {
+         for(int firstIndex = 0; firstIndex < values.size(); ++firstIndex) {
+            Pair<ParameterPoint, T> first = (Pair)values.get(firstIndex);
+            ParameterPoint firstParameters = (ParameterPoint)first.getFirst();
+            T firstValue = (T)first.getSecond();
+
+            for(int secondIndex = firstIndex + 1; secondIndex < values.size(); ++secondIndex) {
+               Pair<ParameterPoint, T> second = (Pair)values.get(secondIndex);
+               ParameterPoint secondParameters = (ParameterPoint)second.getFirst();
+               T secondValue = (T)second.getSecond();
+               if (!firstValue.equals(secondValue) && firstParameters.offset() == secondParameters.offset() && allNoiseParametersOverlap(firstParameters, secondParameters)) {
+                  return DataResult.error(() -> "Entries " + firstIndex + " and " + secondIndex + " overlap in all noise parameters");
+               }
+            }
+         }
+
+         return DataResult.success(values);
+      }
+
+      private static boolean allNoiseParametersOverlap(final ParameterPoint first, final ParameterPoint second) {
+         return parametersOverlap(first.temperature(), second.temperature()) && parametersOverlap(first.humidity(), second.humidity()) && parametersOverlap(first.continentalness(), second.continentalness()) && parametersOverlap(first.erosion(), second.erosion()) && parametersOverlap(first.depth(), second.depth()) && parametersOverlap(first.weirdness(), second.weirdness());
+      }
+
+      private static boolean parametersOverlap(final Parameter first, final Parameter second) {
+         return first.equals(second) || Math.max(first.min(), second.min()) < Math.min(first.max(), second.max());
       }
 
       public ParameterList(final List<Pair<ParameterPoint, T>> values) {
@@ -389,7 +415,7 @@ public class Climate {
       }
 
       public long distance(final long target) {
-         long above = target - this.max;
+         long above = target - this.max + 1L;
          long below = this.min - target;
          return above > 0L ? above : Math.max(below, 0L);
       }

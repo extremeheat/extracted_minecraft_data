@@ -1,7 +1,7 @@
 package net.minecraft.world.entity.projectile;
 
 import com.google.common.base.MoreObjects;
-import com.google.common.collect.Lists;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -12,7 +12,6 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -112,7 +111,7 @@ public class ShulkerBullet extends Projectile {
       Direction selection = null;
       if (!targetPos.closerToCenterThan(this.position(), 2.0)) {
          BlockPos current = this.blockPosition();
-         List<Direction> options = Lists.newArrayList();
+         List<Direction> options = new ArrayList();
          if (avoidAxis != Direction.Axis.X) {
             if (current.getX() < targetPos.getX() && this.level().isEmptyBlock(current.east())) {
                options.add(Direction.EAST);
@@ -193,11 +192,11 @@ public class ShulkerBullet extends Projectile {
          if (finalTarget == null || !finalTarget.isAlive() || finalTarget instanceof Player && finalTarget.isSpectator()) {
             this.applyGravity();
          } else {
-            this.targetDeltaX = Mth.clamp(this.targetDeltaX * 1.025, -1.0, 1.0);
-            this.targetDeltaY = Mth.clamp(this.targetDeltaY * 1.025, -1.0, 1.0);
-            this.targetDeltaZ = Mth.clamp(this.targetDeltaZ * 1.025, -1.0, 1.0);
+            this.targetDeltaX = Math.clamp(this.targetDeltaX * 1.025, -1.0, 1.0);
+            this.targetDeltaY = Math.clamp(this.targetDeltaY * 1.025, -1.0, 1.0);
+            this.targetDeltaZ = Math.clamp(this.targetDeltaZ * 1.025, -1.0, 1.0);
             Vec3 movement = this.getDeltaMovement();
-            this.setDeltaMovement(movement.add((this.targetDeltaX - movement.x) * 0.2, (this.targetDeltaY - movement.y) * 0.2, (this.targetDeltaZ - movement.z) * 0.2));
+            this.addDeltaMovement((this.targetDeltaX - movement.x) * 0.2, (this.targetDeltaY - movement.y) * 0.2, (this.targetDeltaZ - movement.z) * 0.2);
          }
 
          hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
@@ -293,7 +292,7 @@ public class ShulkerBullet extends Projectile {
    protected void onHitBlock(final BlockHitResult hitResult) {
       super.onHitBlock(hitResult);
       ((ServerLevel)this.level()).sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 2, 0.2, 0.2, 0.2, 0.0);
-      this.playSound(SoundEvents.SHULKER_BULLET_HIT, 1.0F, 1.0F);
+      this.playSound(SoundEvents.SHULKER_BULLET_HIT);
    }
 
    protected void onRedirectProjectile(final Projectile hitProjectile) {
@@ -319,7 +318,7 @@ public class ShulkerBullet extends Projectile {
    }
 
    public boolean hurtServer(final ServerLevel level, final DamageSource source, final float damage) {
-      this.playSound(SoundEvents.SHULKER_BULLET_HURT, 1.0F, 1.0F);
+      this.playSound(SoundEvents.SHULKER_BULLET_HURT);
       level.sendParticles(ParticleTypes.CRIT, this.getX(), this.getY(), this.getZ(), 15, 0.2, 0.2, 0.2, 0.0);
       this.destroy();
       return true;

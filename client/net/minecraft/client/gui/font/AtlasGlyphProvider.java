@@ -2,7 +2,6 @@ package net.minecraft.client.gui.font;
 
 import com.mojang.blaze3d.font.GlyphInfo;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.util.HashMap;
 import java.util.Map;
@@ -10,6 +9,7 @@ import java.util.Objects;
 import java.util.function.Function;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GlyphSource;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.font.glyphs.BakedGlyph;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -53,7 +53,7 @@ public class AtlasGlyphProvider {
          }
 
          public TextRenderable.Styled createGlyph(final float x, final float y, final int color, final int shadowColor, final Style style, final float boldOffset, final float shadowOffset) {
-            return new Instance(AtlasGlyphProvider.this.renderTypes, AtlasGlyphProvider.this.atlas.getTextureView(), sprite, x, y, color, shadowColor, shadowOffset, style);
+            return new Instance(AtlasGlyphProvider.this.renderTypes, AtlasGlyphProvider.this.atlas.getTexture().textureView(), sprite, x, y, color, shadowColor, shadowOffset, style);
          }
       });
    }
@@ -78,7 +78,7 @@ public class AtlasGlyphProvider {
          return this.renderTypes.select(displayMode);
       }
 
-      public RenderPipeline guiPipeline() {
+      public GuiPipeline guiPipeline() {
          return this.renderTypes.guiPipeline();
       }
    }

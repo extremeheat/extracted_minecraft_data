@@ -3,10 +3,11 @@ package com.mojang.renderpearl.backend.opengl;
 import com.mojang.jtracy.TracyClient;
 import com.mojang.jtracy.Zone;
 import com.mojang.logging.LogUtils;
+import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
-import com.mojang.renderpearl.backend.api.BackendRenderPipeline;
-import com.mojang.renderpearl.backend.api.SpvModule;
+import com.mojang.renderpearl.api.pipeline.SpvModule;
 import com.mojang.renderpearl.frontend.shaders.SpvUtil;
+import com.mojang.renderpearl.util.PlatformUtil;
 import com.mojang.renderpearl.util.ShaderCompileException;
 import com.mojang.renderpearl.util.UncheckedAutoCloseable;
 import it.unimi.dsi.fastutil.objects.Reference2ReferenceArrayMap;
@@ -15,11 +16,10 @@ import java.nio.IntBuffer;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import net.minecraft.SharedConstants;
-import net.minecraft.util.Util;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.PointerBuffer;
+import org.lwjgl.opengl.GL33C;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.util.spvc.Spvc;
@@ -29,25 +29,26 @@ import org.slf4j.Logger;
 public class GlPipelineRecompiler {
    private static final Logger LOGGER = LogUtils.getLogger();
    public static final int MAX_LOG_LENGTH = 32768;
-   private static final boolean IS_MACOS;
    public static final String UNIFORM_FORMAT_STRING = "_uniform_%02d_%02d";
    public static final String PUSH_CONSTANT_BLOCK_NAME = "_push_constants";
-   private static final boolean SHADER_DEBUG_MODE;
+   private final GlStateManager stateManager;
    private final GlDebugLabel debugLabels;
    private final boolean drawParametersSupported;
+   private final boolean debugMode;
 
-   public GlPipelineRecompiler(final GlDebugLabel debugLabels, final boolean drawParametersSupported) {
+   public GlPipelineRecompiler(final GlStateManager stateManager, final GlDebugLabel debugLabels, final boolean drawParametersSupported, final boolean debugMode) {
       super();
+      this.stateManager = stateManager;
       this.debugLabels = debugLabels;
       this.drawParametersSupported = drawParametersSupported;
+      this.debugMode = debugMode;
    }
 
-   private String decompileShader(final BackendRenderPipeline.CreateInfo.Shader shaderCreateInfo) throws ShaderCompileException {
-      SpvModule spvModule = shaderCreateInfo.module();
+   private String decompileShader(final SpvModule spvModule) throws ShaderCompileException {
       IntBuffer spirv = spvModule.spv().asIntBuffer();
       long spvcContext = 0L;
 
-      String var25;
+      String var24;
       try {
          MemoryStack stack = MemoryStack.stackPush();
 
@@ -65,14 +66,14 @@ public class GlPipelineRecompiler {
             Spvc.spvc_compiler_options_set_bool(options, 33554439, false);
             Spvc.spvc_compiler_options_set_bool(options, 33554465, true);
             Spvc.spvc_compiler_options_set_bool(options, 33554437, this.drawParametersSupported);
-            if (!SHADER_DEBUG_MODE) {
+            if (!this.debugMode) {
                Spvc.spvc_compiler_options_set_bool(options, 16777270, true);
                Spvc.spvc_compiler_options_set_bool(options, 16777218, true);
             }
 
             SpvUtil.throwIfError(Spvc.spvc_compiler_create_shader_resources(compiler, pointerReturnBuffer), "Couldn't create resource list");
             long spvcResources = pointerReturnBuffer.get(0);
-            if (!SHADER_DEBUG_MODE) {
+            if (!this.debugMode) {
                if (spvModule.type() == ShaderType.VERTEX) {
                   this.renameInterfaceVariables(compiler, spvcResources, 3, "_vert_input_%02d");
                }
@@ -82,7 +83,7 @@ public class GlPipelineRecompiler {
                }
             }
 
-            if (SHADER_DEBUG_MODE && !IS_MACOS) {
+            if (this.debugMode && !PlatformUtil.IS_MACOS) {
                Spvc.spvc_compiler_options_set_bool(options, 33554438, true);
             } else if (spvModule.type() == ShaderType.VERTEX || spvModule.type() == ShaderType.FRAGMENT) {
                this.renameInterfaceVariables(compiler, spvcResources, spvModule.type() == ShaderType.FRAGMENT ? 3 : 4, "_interface_variable_%02d");
@@ -94,7 +95,7 @@ public class GlPipelineRecompiler {
             }
 
             this.renameDescriptors(compiler, spvcResources, 9);
-            String var10001 = shaderCreateInfo.entryPoint();
+            String var10001 = spvModule.entryPoint();
             byte var10002;
             switch (spvModule.type()) {
                case VERTEX -> var10002 = 0;
@@ -105,17 +106,17 @@ public class GlPipelineRecompiler {
             Spvc.spvc_compiler_set_entry_point(compiler, var10001, var10002);
             Spvc.spvc_compiler_install_compiler_options(compiler, options);
             Spvc.spvc_compiler_compile(compiler, pointerReturnBuffer);
-            var25 = MemoryUtil.memASCII(pointerReturnBuffer.get(0));
-         } catch (Throwable var23) {
+            var24 = MemoryUtil.memASCII(pointerReturnBuffer.get(0));
+         } catch (Throwable var22) {
             if (stack != null) {
                try {
                   stack.close();
-               } catch (Throwable var22) {
-                  var23.addSuppressed(var22);
+               } catch (Throwable var21) {
+                  var22.addSuppressed(var21);
                }
             }
 
-            throw var23;
+            throw var22;
          }
 
          if (stack != null) {
@@ -128,7 +129,7 @@ public class GlPipelineRecompiler {
 
       }
 
-      return var25;
+      return var24;
    }
 
    private void renameInterfaceVariables(final long compiler, final long spvcResources, final int resourceType, final String formatString) throws ShaderCompileException {
@@ -184,7 +185,7 @@ public class GlPipelineRecompiler {
                case 1:
                case 2:
                   String blockName = String.format(Locale.ROOT, "_uniform_instance_%02d_%02d", descriptorSet, binding);
-                  if (SHADER_DEBUG_MODE) {
+                  if (this.debugMode) {
                      String existingBlockName = Spvc.spvc_compiler_get_name(compiler, resource.base_type_id());
                      if (existingBlockName != null) {
                         blockName = existingBlockName;
@@ -193,12 +194,13 @@ public class GlPipelineRecompiler {
 
                   Spvc.spvc_compiler_set_name(compiler, resource.id(), blockName);
                   Spvc.spvc_compiler_set_name(compiler, resource.base_type_id(), String.format(Locale.ROOT, "_uniform_%02d_%02d", descriptorSet, binding));
+                  break;
                case 3:
                case 4:
-               case 5:
                case 8:
                default:
-                  break;
+                  throw new IllegalArgumentException("Attempt to rename unhandled descriptor type");
+               case 5:
                case 6:
                case 7:
                case 10:
@@ -207,7 +209,7 @@ public class GlPipelineRecompiler {
                   break;
                case 9:
                   String blockName = "_push_constants_instance";
-                  if (SHADER_DEBUG_MODE) {
+                  if (this.debugMode) {
                      String existingBlockName = Spvc.spvc_compiler_get_name(compiler, resource.base_type_id());
                      if (existingBlockName != null) {
                         blockName = existingBlockName;
@@ -237,11 +239,11 @@ public class GlPipelineRecompiler {
    }
 
    private GlShaderModule compileShader(final String name, final ShaderType type, final String source) {
-      int shaderId = GlStateManager.glCreateShader(GlConst.toGl(type));
-      GlStateManager.glShaderSource(shaderId, source);
-      GlStateManager.glCompileShader(shaderId);
-      if (GlStateManager.glGetShaderi(shaderId, 35713) == 0) {
-         String logInfo = StringUtils.trim(GlStateManager.glGetShaderInfoLog(shaderId, 32768));
+      int shaderId = GL33C.glCreateShader(GlConst.toGl(type));
+      this.stateManager.glShaderSource(shaderId, source);
+      GL33C.glCompileShader(shaderId);
+      if (GL33C.glGetShaderi(shaderId, 35713) == 0) {
+         String logInfo = StringUtils.trim(GL33C.glGetShaderInfoLog(shaderId, 32768));
          LOGGER.error("Couldn't compile {} shader for pipeline ({}): {}", new Object[]{type.getName(), name, logInfo});
          return GlShaderModule.INVALID_SHADER;
       } else {
@@ -251,16 +253,16 @@ public class GlPipelineRecompiler {
       }
    }
 
-   public @Nullable Map<BackendRenderPipeline.CreateInfo.Shader, String> decompileShaders(final BackendRenderPipeline.CreateInfo createInfo) {
+   public @Nullable Map<SpvModule, String> decompileShaders(final CompiledRenderPipeline.CreateInfo createInfo) {
       try {
          Zone tracyZone = TracyClient.beginZone("Decompile shaders", false);
 
          Object var9;
          try {
             tracyZone.addText(createInfo.name());
-            Map<BackendRenderPipeline.CreateInfo.Shader, String> decompiledShaders = new Reference2ReferenceArrayMap();
+            Map<SpvModule, String> decompiledShaders = new Reference2ReferenceArrayMap();
 
-            for(BackendRenderPipeline.CreateInfo.Shader shader : createInfo.shaders()) {
+            for(SpvModule shader : createInfo.shaders()) {
                decompiledShaders.put(shader, this.decompileShader(shader));
             }
 
@@ -281,14 +283,14 @@ public class GlPipelineRecompiler {
             tracyZone.close();
          }
 
-         return (Map<BackendRenderPipeline.CreateInfo.Shader, String>)var9;
+         return (Map<SpvModule, String>)var9;
       } catch (ShaderCompileException e) {
          LOGGER.error("Couldn't compile program for pipeline {}", createInfo.name(), e);
          return null;
       }
    }
 
-   public @Nullable GlProgram compileProgram(final BackendRenderPipeline.CreateInfo createInfo, final Map<BackendRenderPipeline.CreateInfo.Shader, String> decompiledShaders) {
+   public @Nullable GlProgram compileProgram(final CompiledRenderPipeline.CreateInfo createInfo, final Map<SpvModule, String> decompiledShaders) {
       List<GlShaderModule> compiledShaders = new ReferenceArrayList();
 
       Object var9;
@@ -301,9 +303,9 @@ public class GlPipelineRecompiler {
             try {
                tracyZone.addText(createInfo.name());
 
-               for(BackendRenderPipeline.CreateInfo.Shader shader : createInfo.shaders()) {
+               for(SpvModule shader : createInfo.shaders()) {
                   String decompiledSource = (String)decompiledShaders.get(shader);
-                  GlShaderModule compiledShader = this.compileShader(shader.name(), shader.module().type(), decompiledSource);
+                  GlShaderModule compiledShader = this.compileShader(shader.name(), shader.type(), decompiledSource);
                   if (compiledShader == GlShaderModule.INVALID_SHADER) {
                      var9 = null;
                      break label144;
@@ -313,7 +315,7 @@ public class GlPipelineRecompiler {
                }
 
                GlProgram compiled = GlProgram.link(compiledShaders, createInfo.name());
-               compiled.setupBindGroupLayouts(createInfo.uniforms());
+               compiled.setupBindGroupLayouts(this.stateManager, createInfo.uniforms());
                this.debugLabels.applyLabel(compiled);
                var21 = compiled;
             } catch (Throwable var16) {
@@ -347,10 +349,5 @@ public class GlPipelineRecompiler {
       }
 
       return (GlProgram)var9;
-   }
-
-   static {
-      IS_MACOS = Util.getPlatform() == Util.OS.OSX;
-      SHADER_DEBUG_MODE = SharedConstants.IS_RENDERDOC_ATTACHED;
    }
 }

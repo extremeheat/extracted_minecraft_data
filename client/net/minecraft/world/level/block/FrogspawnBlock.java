@@ -8,7 +8,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
@@ -75,14 +74,17 @@ public class FrogspawnBlock extends Block {
    }
 
    private static boolean mayPlaceOn(final BlockGetter level, final BlockPos pos) {
-      FluidState fluidState = level.getFluidState(pos);
       FluidState fluidAbove = level.getFluidState(pos.above());
-      return (fluidState.is(FluidTags.SUPPORTS_FROGSPAWN) || level.getBlockState(pos).is(BlockTags.SUPPORTS_FROGSPAWN)) && fluidAbove.is(Fluids.EMPTY);
+      return supportsFrogSpawn(level, pos) && fluidAbove.is(Fluids.EMPTY);
+   }
+
+   public static boolean supportsFrogSpawn(final BlockGetter level, final BlockPos pos) {
+      return level.getFluidState(pos).isSourceOfType(FluidTags.SUPPORTS_FROGSPAWN) || level.getBlockState(pos).is(BlockTags.SUPPORTS_FROGSPAWN);
    }
 
    private void hatchFrogspawn(final ServerLevel level, final BlockPos pos, final RandomSource random) {
       this.destroyBlock(level, pos);
-      level.playSound((Entity)null, pos, SoundEvents.FROGSPAWN_HATCH, SoundSource.BLOCKS, 1.0F, 1.0F);
+      level.playSound((Entity)null, pos, SoundEvents.FROGSPAWN_HATCH, SoundSource.BLOCKS);
       this.spawnTadpoles(level, pos, random);
    }
 
@@ -109,7 +111,7 @@ public class FrogspawnBlock extends Block {
 
    private double getRandomTadpolePositionOffset(final RandomSource random) {
       double tadpoleHitboxCenter = 0.20000000298023224;
-      return Mth.clamp(random.nextDouble(), 0.20000000298023224, 0.7999999970197678);
+      return Math.clamp(random.nextDouble(), 0.20000000298023224, 0.7999999970197678);
    }
 
    @VisibleForTesting

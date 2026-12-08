@@ -3,7 +3,7 @@ package net.minecraft.world.level.block.entity;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.worldgen.features.EndFeatures;
 import net.minecraft.nbt.CompoundTag;
@@ -94,18 +94,18 @@ public class TheEndGatewayBlockEntity extends TheEndPortalBlockEntity {
    }
 
    public float getSpawnPercent(final float a) {
-      return Mth.clamp(((float)this.age + a) / 200.0F, 0.0F, 1.0F);
+      return Math.clamp(((float)this.age + a) / 200.0F, 0.0F, 1.0F);
    }
 
    public float getCooldownPercent(final float a) {
-      return 1.0F - Mth.clamp(((float)this.teleportCooldown - a) / 40.0F, 0.0F, 1.0F);
+      return 1.0F - Math.clamp(((float)this.teleportCooldown - a) / 40.0F, 0.0F, 1.0F);
    }
 
    public ClientboundBlockEntityDataPacket getUpdatePacket() {
       return ClientboundBlockEntityDataPacket.create(this);
    }
 
-   public CompoundTag getUpdateTag(final HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(final HolderGetter.Provider registries) {
       return this.saveCustomOnly(registries);
    }
 

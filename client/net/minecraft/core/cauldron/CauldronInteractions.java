@@ -60,7 +60,7 @@ public class CauldronInteractions {
                player.awardStat(Stats.USE_CAULDRON);
                player.awardStat(Stats.ITEM_USED.get(usedItem));
                level.setBlockAndUpdate(pos, Blocks.WATER_CAULDRON.defaultBlockState());
-               level.playSound((Entity)null, (BlockPos)pos, SoundEvents.BOTTLE_EMPTY, SoundSource.BLOCKS, 1.0F, 1.0F);
+               level.playSound((Entity)null, (BlockPos)pos, SoundEvents.BOTTLE_EMPTY, SoundSource.BLOCKS);
                level.gameEvent((Entity)null, GameEvent.FLUID_PLACE, pos);
             }
 
@@ -78,7 +78,7 @@ public class CauldronInteractions {
             player.awardStat(Stats.USE_CAULDRON);
             player.awardStat(Stats.ITEM_USED.get(usedItem));
             LayeredCauldronBlock.lowerFillLevel(state, level, pos);
-            level.playSound((Entity)null, (BlockPos)pos, SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound((Entity)null, (BlockPos)pos, SoundEvents.BOTTLE_FILL, SoundSource.BLOCKS);
             level.gameEvent((Entity)null, GameEvent.FLUID_PICKUP, pos);
          }
 
@@ -95,7 +95,7 @@ public class CauldronInteractions {
                   player.awardStat(Stats.USE_CAULDRON);
                   player.awardStat(Stats.ITEM_USED.get(itemInHand.getItem()));
                   level.setBlockAndUpdate(pos, (BlockState)state.cycle(LayeredCauldronBlock.LEVEL));
-                  level.playSound((Entity)null, (BlockPos)pos, SoundEvents.BOTTLE_EMPTY, SoundSource.BLOCKS, 1.0F, 1.0F);
+                  level.playSound((Entity)null, (BlockPos)pos, SoundEvents.BOTTLE_EMPTY, SoundSource.BLOCKS);
                   level.gameEvent((Entity)null, GameEvent.FLUID_PLACE, pos);
                }
 
@@ -130,7 +130,7 @@ public class CauldronInteractions {
             player.awardStat(Stats.USE_CAULDRON);
             player.awardStat(Stats.ITEM_USED.get(itemUsed));
             level.setBlockAndUpdate(pos, Blocks.CAULDRON.defaultBlockState());
-            level.playSound((Entity)null, (BlockPos)pos, soundEvent, SoundSource.BLOCKS, 1.0F, 1.0F);
+            level.playSound((Entity)null, (BlockPos)pos, soundEvent, SoundSource.BLOCKS);
             level.gameEvent((Entity)null, GameEvent.FLUID_PICKUP, pos);
          }
 
@@ -145,7 +145,7 @@ public class CauldronInteractions {
          player.awardStat(Stats.FILL_CAULDRON);
          player.awardStat(Stats.ITEM_USED.get(itemUsed));
          level.setBlockAndUpdate(pos, newState);
-         level.playSound((Entity)null, (BlockPos)pos, soundEvent, SoundSource.BLOCKS, 1.0F, 1.0F);
+         level.playSound((Entity)null, (BlockPos)pos, soundEvent, SoundSource.BLOCKS);
          level.gameEvent((Entity)null, GameEvent.FLUID_PLACE, pos);
       }
 
@@ -161,7 +161,7 @@ public class CauldronInteractions {
    }
 
    private static InteractionResult fillPowderSnowInteraction(final BlockState state, final Level level, final BlockPos pos, final Player player, final InteractionHand hand, final ItemStack itemInHand) {
-      return (InteractionResult)(isUnderWater(level, pos) ? InteractionResult.CONSUME : emptyBucket(level, pos, player, hand, itemInHand, (BlockState)Blocks.POWDER_SNOW_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3), SoundEvents.BUCKET_EMPTY_POWDER_SNOW));
+      return (InteractionResult)(isUnderWater(level, pos) ? InteractionResult.CONSUME : emptyBucket(level, pos, player, hand, itemInHand, (BlockState)Blocks.POWDER_SNOW_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3), SoundEvents.BUCKET_EMPTY_POWDER_SNOW.value()));
    }
 
    private static InteractionResult shulkerBoxInteraction(final BlockState state, final Level level, final BlockPos pos, final Player player, final InteractionHand hand, final ItemStack itemInHand) {

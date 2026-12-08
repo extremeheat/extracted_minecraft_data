@@ -2,7 +2,9 @@ package com.mojang.blaze3d.systems;
 
 import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.buffers.Std140SizeCalculator;
+import com.mojang.blaze3d.pipeline.PipelineBuilder;
 import com.mojang.blaze3d.pipeline.PipelineCache;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.SDLEventHandler;
 import com.mojang.blaze3d.platform.SdlDebug;
 import com.mojang.logging.LogUtils;
@@ -10,12 +12,13 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.DeviceInfo;
 import com.mojang.renderpearl.api.device.GpuBackend;
 import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
 import java.nio.ByteBuffer;
 import java.util.Locale;
 import java.util.Objects;
@@ -42,11 +45,11 @@ import org.slf4j.Logger;
 public class RenderSystem {
    private static final Logger LOGGER = LogUtils.getLogger();
    public static final double DEFAULT_DEPTH_CLEAR_VALUE = 0.0;
-   public static final int MINIMUM_ATLAS_TEXTURE_SIZE = 1024;
    public static final int PROJECTION_MATRIX_UBO_SIZE = (new Std140SizeCalculator()).putMat4f().get();
    private static @Nullable Thread renderThread;
    private static @Nullable GpuDevice DEVICE;
    private static @Nullable GpuBackend BACKEND;
+   private static @Nullable PipelineBuilder PIPELINE_BUILDER;
    private static final AutoStorageIndexBuffer sharedSequential = new AutoStorageIndexBuffer(1, 1, IntConsumer::accept);
    private static final AutoStorageIndexBuffer sharedSequentialQuad = new AutoStorageIndexBuffer(4, 6, (c, i) -> {
       c.accept(i);
@@ -77,7 +80,6 @@ public class RenderSystem {
    public static boolean isRenderingLevel;
    private static @Nullable GpuBuffer globalSettingsUniform;
    private static @Nullable DynamicGpuData dynamicGpuData;
-   private static final ScissorState scissorStateForRenderTypeDraws;
    private static final SamplerCache samplerCache;
    private static @Nullable PipelineCache fallbackPipelineCache;
    private static @Nullable PipelineCache currentPipelineCache;
@@ -104,9 +106,9 @@ public class RenderSystem {
       return oldCache;
    }
 
-   public static @Nullable CompiledRenderPipeline getCompiledPipelineNullable(final RenderPipeline pipeline) {
+   public static @Nullable CompiledRenderPipeline getCompiledPipelineNullable(final RenderPipeline pipeline, final RenderPassLayout.Subpass subpass) {
       if (currentPipelineCache != null) {
-         CompiledRenderPipeline cachedPipeline = currentPipelineCache.get(pipeline);
+         CompiledRenderPipeline cachedPipeline = currentPipelineCache.get(pipeline, subpass);
          if (cachedPipeline != null) {
             return cachedPipeline;
          }
@@ -115,12 +117,12 @@ public class RenderSystem {
       if (fallbackPipelineCache == null) {
          throw new IllegalStateException("Fallback pipeline cache not yet set");
       } else {
-         return fallbackPipelineCache.get(pipeline);
+         return fallbackPipelineCache.get(pipeline, subpass);
       }
    }
 
-   public static CompiledRenderPipeline getCompiledPipeline(final RenderPipeline pipeline) {
-      CompiledRenderPipeline compiledPipeline = getCompiledPipelineNullable(pipeline);
+   public static CompiledRenderPipeline getCompiledPipeline(final RenderPipeline pipeline, final RenderPassLayout.Subpass subpass) {
+      CompiledRenderPipeline compiledPipeline = getCompiledPipelineNullable(pipeline, subpass);
       if (compiledPipeline != null) {
          return compiledPipeline;
       } else {
@@ -184,18 +186,6 @@ public class RenderSystem {
       return shaderLightDirections;
    }
 
-   public static void enableScissorForRenderTypeDraws(final int x, final int y, final int width, final int height) {
-      scissorStateForRenderTypeDraws.enable(x, y, width, height);
-   }
-
-   public static void disableScissorForRenderTypeDraws() {
-      scissorStateForRenderTypeDraws.disable();
-   }
-
-   public static ScissorState getScissorStateForRenderTypeDraws() {
-      return scissorStateForRenderTypeDraws;
-   }
-
    public static String getBackendDescription() {
       return String.format(Locale.ROOT, "LWJGL version %s", Version.getVersion());
    }
@@ -210,7 +200,6 @@ public class RenderSystem {
       SDLInit.SDL_SetAppMetadataProperty("SDL.app.metadata.url", "https://www.minecraft.net");
       SDLInit.SDL_SetAppMetadataProperty("SDL.app.metadata.type", "game");
       SDLHints.SDL_SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
-      SDLHints.SDL_SetHint("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0");
       SDLHints.SDL_SetHint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0");
       SDLHints.SDL_SetHint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
       SDLHints.SDL_SetHint("SDL_ENABLE_SCREEN_KEYBOARD", "0");
@@ -227,6 +216,7 @@ public class RenderSystem {
          throw new IllegalStateException("RenderSystem.DEVICE already initialized");
       } else {
          DEVICE = device;
+         PIPELINE_BUILDER = new PipelineBuilder(DEVICE);
          dynamicGpuData = new DynamicGpuData();
          samplerCache.initialize();
       }
@@ -251,6 +241,10 @@ public class RenderSystem {
 
       if (DEVICE != null) {
          DEVICE.close();
+      }
+
+      if (PIPELINE_BUILDER != null) {
+         PIPELINE_BUILDER.close();
       }
 
    }
@@ -361,6 +355,14 @@ public class RenderSystem {
       return DEVICE;
    }
 
+   public static PipelineBuilder getPipelineBuilder() {
+      if (PIPELINE_BUILDER == null) {
+         throw new IllegalStateException("Can't getPipelineBuilder() before it was initialized");
+      } else {
+         return PIPELINE_BUILDER;
+      }
+   }
+
    public static boolean isWireframeAvailable() {
       return getDevice().getDeviceInfo().features().wireframeFillMode();
    }
@@ -402,6 +404,11 @@ public class RenderSystem {
       sharedSequentialLines.resizeToRequestedIndexCount();
    }
 
+   public static boolean isMultidrawIndirectAvailable() {
+      DeviceInfo deviceInfo = getDevice().getDeviceInfo();
+      return deviceInfo.limits().maxDrawIndirectDrawCount() > 0 && deviceInfo.features().nonZeroFirstInstance() && !deviceInfo.hintsAndWorkarounds().multiDrawIndirectHasKnownIssues();
+   }
+
    static {
       projectionType = ProjectionType.PERSPECTIVE;
       savedProjectionType = ProjectionType.PERSPECTIVE;
@@ -411,7 +418,6 @@ public class RenderSystem {
       pollingEvents = new AtomicBoolean(false);
       PENDING_FENCES = new ArrayListDeque<GpuAsyncTask>();
       isRenderingLevel = false;
-      scissorStateForRenderTypeDraws = new ScissorState();
       samplerCache = new SamplerCache();
    }
 

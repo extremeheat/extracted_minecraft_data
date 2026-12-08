@@ -6,19 +6,13 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 public record DensityVolume(int sizeX, int sizeY, int sizeZ, int minBlockX, int minBlockY, int minBlockZ, int stepBlockX, int stepBlockY, int stepBlockZ) {
    public static final int NO_BLOCK = -1;
 
-   public DensityVolume(int sizeX, int sizeY, int sizeZ, int minBlockX, int minBlockY, int minBlockZ, int stepBlockX, int stepBlockY, int stepBlockZ) {
+   public DensityVolume {
       super();
       if (sizeX > 0 && sizeY > 0 && sizeZ > 0) {
          if (stepBlockX > 0 && stepBlockY > 0 && stepBlockZ > 0) {
-            this.sizeX = sizeX;
-            this.sizeY = sizeY;
-            this.sizeZ = sizeZ;
-            this.minBlockX = minBlockX;
-            this.minBlockY = minBlockY;
-            this.minBlockZ = minBlockZ;
-            this.stepBlockX = stepBlockX;
-            this.stepBlockY = stepBlockY;
-            this.stepBlockZ = stepBlockZ;
+            if ((long)sizeX * (long)sizeY * (long)sizeZ > 2147483647L) {
+               throw new IllegalArgumentException("Volume too large, was: " + sizeX + "x" + sizeY + "x" + sizeZ);
+            }
          } else {
             throw new IllegalArgumentException("Step must be positive, was: " + stepBlockX + "; " + stepBlockY + "; " + stepBlockZ);
          }
@@ -31,8 +25,12 @@ public record DensityVolume(int sizeX, int sizeY, int sizeZ, int minBlockX, int 
       this(sizeX, sizeY, sizeZ, minBlockX, minBlockY, minBlockZ, 1, 1, 1);
    }
 
+   public boolean fitsOnGrid(final int stepBlockX, final int stepBlockY, final int stepBlockZ) {
+      return (this.sizeX == 1 || Mth.isMultipleOf(this.stepBlockX, stepBlockX)) && (this.sizeY == 1 || Mth.isMultipleOf(this.stepBlockY, stepBlockY)) && (this.sizeZ == 1 || Mth.isMultipleOf(this.stepBlockZ, stepBlockZ)) && Math.floorMod(this.minBlockX, stepBlockX) == 0 && Math.floorMod(this.minBlockY, stepBlockY) == 0 && Math.floorMod(this.minBlockZ, stepBlockZ) == 0;
+   }
+
    public int indexUnchecked(final int indexX, final int indexY, final int indexZ) {
-      return indexY + (indexX + indexZ * this.sizeX) * this.sizeY;
+      return indexY + (indexZ + indexX * this.sizeZ) * this.sizeY;
    }
 
    public int blockX(final int x) {
@@ -48,19 +46,31 @@ public record DensityVolume(int sizeX, int sizeY, int sizeZ, int minBlockX, int 
    }
 
    public int maxBlockX() {
-      return this.minBlockX + this.sizeX * this.stepBlockX - 1;
+      return this.blockX(this.sizeX - 1);
    }
 
    public int maxBlockY() {
-      return this.minBlockY + this.sizeY * this.stepBlockY - 1;
+      return this.blockY(this.sizeY - 1);
    }
 
    public int maxBlockZ() {
-      return this.minBlockZ + this.sizeZ * this.stepBlockZ - 1;
+      return this.blockZ(this.sizeZ - 1);
    }
 
    public int size() {
       return this.sizeX * this.sizeY * this.sizeZ;
+   }
+
+   public int strideX() {
+      return this.sizeZ * this.sizeY;
+   }
+
+   public int strideY() {
+      return 1;
+   }
+
+   public int strideZ() {
+      return this.sizeY;
    }
 
    public boolean intersects(final BoundingBox box) {

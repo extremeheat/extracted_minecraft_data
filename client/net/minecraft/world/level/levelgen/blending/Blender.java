@@ -1,8 +1,8 @@
 package net.minecraft.world.level.levelgen.blending;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.Lists;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -20,7 +20,7 @@ import net.minecraft.util.context.ContextKey;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeResolver;
+import net.minecraft.world.level.biome.NoiseBiomeResolver;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.CarvingMask;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -50,8 +50,8 @@ public class Blender {
          return noiseValue;
       }
 
-      public BiomeResolver getBiomeResolver(final BiomeResolver biomeResolver) {
-         return biomeResolver;
+      public NoiseBiomeResolver getBiomeResolver(final NoiseBiomeResolver noiseBiomeResolver) {
+         return noiseBiomeResolver;
       }
    };
    private static final Noise SHIFT_NOISE;
@@ -166,7 +166,7 @@ public class Blender {
             return new BlendingOutput(1.0F, 0.0F);
          } else {
             double averageHeight = weightedHeights.doubleValue() / totalWeight.doubleValue();
-            double alpha = Mth.clamp(closestDistance.doubleValue() / (double)(HEIGHT_BLENDING_RANGE_CELLS + 1), 0.0, 1.0);
+            double alpha = Math.clamp(closestDistance.doubleValue() / (double)(HEIGHT_BLENDING_RANGE_CELLS + 1), 0.0, 1.0);
             alpha = 3.0 * alpha * alpha - 2.0 * alpha * alpha * alpha;
             return new BlendingOutput((float)alpha, (float)heightToOffset(averageHeight));
          }
@@ -207,7 +207,7 @@ public class Blender {
             return noiseValue;
          } else {
             double averageDensity = weightedHeights.doubleValue() / totalWeight.doubleValue();
-            double alpha = Mth.clamp(closestDistance.doubleValue() / 3.0, 0.0, 1.0);
+            double alpha = Math.clamp(closestDistance.doubleValue() / 3.0, 0.0, 1.0);
             return (float)Mth.lerp(alpha, averageDensity, (double)noiseValue);
          }
       }
@@ -243,10 +243,10 @@ public class Blender {
       return blendingData != null ? cellValueGetter.get(blendingData, cellX - QuartPos.fromSection(chunkX), cellY, cellZ - QuartPos.fromSection(chunkZ)) : 3.4028235E38F;
    }
 
-   public BiomeResolver getBiomeResolver(final BiomeResolver biomeResolver) {
+   public NoiseBiomeResolver getBiomeResolver(final NoiseBiomeResolver noiseBiomeResolver) {
       return (quartX, quartY, quartZ) -> {
          Holder<Biome> biome = this.blendBiome(quartX, quartY, quartZ);
-         return biome == null ? biomeResolver.getNoiseBiome(quartX, quartY, quartZ) : biome;
+         return biome == null ? noiseBiomeResolver.getNoiseBiome(quartX, quartY, quartZ) : biome;
       };
    }
 
@@ -267,7 +267,7 @@ public class Blender {
          return null;
       } else {
          float shiftNoise = SHIFT_NOISE.get((double)quartX, 0.0, (double)quartZ) * 12.0F;
-         float alpha = Mth.clamp((closestDistance.floatValue() + shiftNoise) / (float)(HEIGHT_BLENDING_RANGE_CELLS + 1), 0.0F, 1.0F);
+         float alpha = Math.clamp((closestDistance.floatValue() + shiftNoise) / (float)(HEIGHT_BLENDING_RANGE_CELLS + 1), 0.0F, 1.0F);
          return alpha > 0.5F ? null : (Holder)closestBiome.get();
       }
    }
@@ -362,7 +362,7 @@ public class Blender {
    }
 
    public static DistanceGetter makeOldChunkDistanceGetter(final @Nullable BlendingData centerBlendingData, final Map<CompositeDirection.Direction8, BlendingData> oldSidesBlendingData) {
-      List<DistanceGetter> distanceGetters = Lists.newArrayList();
+      List<DistanceGetter> distanceGetters = new ArrayList();
       if (centerBlendingData != null) {
          distanceGetters.add(makeOffsetOldChunkDistanceGetter((CompositeDirection.Direction8)null, centerBlendingData));
       }

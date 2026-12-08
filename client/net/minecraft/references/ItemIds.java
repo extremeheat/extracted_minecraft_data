@@ -151,6 +151,7 @@ public class ItemIds {
    public static final ResourceKey<Item> WATER_BUCKET = create("water_bucket");
    public static final ResourceKey<Item> LAVA_BUCKET = create("lava_bucket");
    public static final ResourceKey<Item> SNOWBALL = create("snowball");
+   public static final ResourceKey<Item> ICE_BALL = create("ice_ball");
    public static final ResourceKey<Item> LEATHER = create("leather");
    public static final ResourceKey<Item> MILK_BUCKET = create("milk_bucket");
    public static final ResourceKey<Item> PUFFERFISH_BUCKET = create("pufferfish_bucket");
@@ -312,6 +313,7 @@ public class ItemIds {
    public static final ResourceKey<Item> ENDERMAN_SPAWN_EGG;
    public static final ResourceKey<Item> ENDERMITE_SPAWN_EGG;
    public static final ResourceKey<Item> SHULKER_SPAWN_EGG;
+   public static final ResourceKey<Item> FROSTBITE_SPAWN_EGG;
    public static final ResourceKey<Item> EXPERIENCE_BOTTLE;
    public static final ResourceKey<Item> FIRE_CHARGE;
    public static final ResourceKey<Item> WIND_CHARGE;
@@ -383,6 +385,7 @@ public class ItemIds {
    public static final ResourceKey<Item> MUSIC_DISC_CREATOR;
    public static final ResourceKey<Item> MUSIC_DISC_CREATOR_MUSIC_BOX;
    public static final ResourceKey<Item> MUSIC_DISC_FAR;
+   public static final ResourceKey<Item> MUSIC_DISC_FLURRY;
    public static final ResourceKey<Item> MUSIC_DISC_LAVA_CHICKEN;
    public static final ResourceKey<Item> MUSIC_DISC_MALL;
    public static final ResourceKey<Item> MUSIC_DISC_MELLOHI;
@@ -499,7 +502,7 @@ public class ItemIds {
    }
 
    private static ColorCollection<ResourceKey<Item>> createSimpleColored(final String baseName) {
-      return ColorCollection.prefixWithColor(ColorCollection.create(baseName)).<ResourceKey<Item>>map(ItemIds::create);
+      return ColorCollection.prefixWithColor(ColorCollection.create(baseName)).map(ItemIds::create);
    }
 
    static {
@@ -591,6 +594,7 @@ public class ItemIds {
       ENDERMAN_SPAWN_EGG = createSpawnEgg(EntityTypeIds.ENDERMAN);
       ENDERMITE_SPAWN_EGG = createSpawnEgg(EntityTypeIds.ENDERMITE);
       SHULKER_SPAWN_EGG = createSpawnEgg(EntityTypeIds.SHULKER);
+      FROSTBITE_SPAWN_EGG = createSpawnEgg(EntityTypeIds.FROSTBITE);
       EXPERIENCE_BOTTLE = create("experience_bottle");
       FIRE_CHARGE = create("fire_charge");
       WIND_CHARGE = create("wind_charge");
@@ -662,6 +666,7 @@ public class ItemIds {
       MUSIC_DISC_CREATOR = createMusicDisc(JukeboxSongs.CREATOR);
       MUSIC_DISC_CREATOR_MUSIC_BOX = createMusicDisc(JukeboxSongs.CREATOR_MUSIC_BOX);
       MUSIC_DISC_FAR = createMusicDisc(JukeboxSongs.FAR);
+      MUSIC_DISC_FLURRY = createMusicDisc(JukeboxSongs.FLURRY);
       MUSIC_DISC_LAVA_CHICKEN = createMusicDisc(JukeboxSongs.LAVA_CHICKEN);
       MUSIC_DISC_MALL = createMusicDisc(JukeboxSongs.MALL);
       MUSIC_DISC_MELLOHI = createMusicDisc(JukeboxSongs.MELLOHI);

@@ -8,6 +8,7 @@ import net.minecraft.core.Rotations;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -267,12 +268,12 @@ public class ArmorStand extends LivingEntity {
       } else if (!(Boolean)level.getGameRules().get(GameRules.MOB_GRIEFING) && source.getEntity() instanceof Mob) {
          return false;
       } else if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
-         this.kill(level, source.getEntity());
+         this.kill(level, source);
          return false;
       } else if (!this.isInvulnerableTo(level, source) && !this.invisible && !this.isMarker()) {
          if (source.is(DamageTypeTags.IS_EXPLOSION)) {
             this.brokenByAnything(level, source);
-            this.kill(level, source.getEntity());
+            this.kill(level, source);
             return false;
          } else if (source.is(DamageTypeTags.IGNITES_ARMOR_STANDS)) {
             if (this.isOnFire()) {
@@ -302,7 +303,7 @@ public class ArmorStand extends LivingEntity {
                if (source.isCreativePlayer()) {
                   this.playBrokenSound();
                   this.showBreakingParticles();
-                  this.kill(level, source.getEntity());
+                  this.kill(level, source);
                   return true;
                } else {
                   long time = level.getGameTime();
@@ -313,7 +314,7 @@ public class ArmorStand extends LivingEntity {
                   } else {
                      this.brokenByPlayer(level, source);
                      this.showBreakingParticles();
-                     this.kill(level, source.getEntity());
+                     this.kill(level, source);
                   }
 
                   return true;
@@ -359,7 +360,7 @@ public class ArmorStand extends LivingEntity {
       health -= dmg;
       if (health <= 0.5F) {
          this.brokenByAnything(level, source);
-         this.kill(level, source.getEntity());
+         this.kill(level, source);
       } else {
          this.setHealth(health);
          this.gameEvent(GameEvent.ENTITY_DAMAGE, source.getEntity());
@@ -388,7 +389,7 @@ public class ArmorStand extends LivingEntity {
    }
 
    private void playBrokenSound() {
-      this.level().playSound((Entity)null, this.getX(), this.getY(), this.getZ(), SoundEvents.ARMOR_STAND_BREAK, this.getSoundSource(), 1.0F, 1.0F);
+      this.level().playSound((Entity)null, this.getX(), this.getY(), this.getZ(), SoundEvents.ARMOR_STAND_BREAK, this.getSoundSource());
    }
 
    protected void tickHeadTurn(final float yBodyRotT) {
@@ -402,14 +403,22 @@ public class ArmorStand extends LivingEntity {
       }
    }
 
+   private void snapToYRot(final float yRot) {
+      this.yBodyRotO = this.yBodyRot = yRot;
+      this.yHeadRotO = this.yHeadRot = yRot;
+   }
+
    public void setYBodyRot(final float yBodyRot) {
-      this.yBodyRotO = this.yRotO = yBodyRot;
-      this.yHeadRotO = this.yHeadRot = yBodyRot;
+      this.snapToYRot(yBodyRot);
    }
 
    public void setYHeadRot(final float yHeadRot) {
-      this.yBodyRotO = this.yRotO = yHeadRot;
-      this.yHeadRotO = this.yHeadRot = yHeadRot;
+      this.snapToYRot(yHeadRot);
+   }
+
+   public void recreateFromPacket(final ClientboundAddEntityPacket packet) {
+      super.recreateFromPacket(packet);
+      this.snapToYRot(this.getYRot());
    }
 
    protected void updateInvisibilityStatus() {
@@ -425,9 +434,14 @@ public class ArmorStand extends LivingEntity {
       return this.isSmall();
    }
 
-   public void kill(final ServerLevel level, final @Nullable Entity attributedTo) {
+   protected void kill(final ServerLevel level, final DamageSource source) {
+      this.setLastDamageSource(source);
+      this.kill(level);
+   }
+
+   public void kill(final ServerLevel level) {
       this.remove(Entity.RemovalReason.KILLED);
-      this.gameEvent(GameEvent.ENTITY_DIE, (Entity)(attributedTo != null ? attributedTo : this));
+      this.gameEvent(GameEvent.ENTITY_DIE);
    }
 
    public boolean ignoreExplosion(final Explosion explosion) {

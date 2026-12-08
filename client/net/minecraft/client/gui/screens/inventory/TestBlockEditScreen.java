@@ -37,7 +37,7 @@ public class TestBlockEditScreen extends Screen {
       this.messageEdit.setValue(this.message);
       this.addRenderableWidget(this.messageEdit);
       this.updateMode(this.mode);
-      this.addRenderableWidget(CycleButton.builder(TestBlockMode::getDisplayName, this.mode).withValues(MODES).displayOnlyValue().create(this.width / 2 - 4 - 150, 185, 50, 20, TITLE, (button, value) -> this.updateMode(value)));
+      this.addRenderableWidget(((CycleButton.Builder)CycleButton.builder(TestBlockMode::getDisplayName, this.mode).withValues(MODES)).displayOnlyValue().create(this.width / 2 - 4 - 150, 185, 50, 20, TITLE, (button, value) -> this.updateMode(value)));
       this.addRenderableWidget(Button.builder(CommonComponents.GUI_DONE, (button) -> this.onDone()).bounds(this.width / 2 - 4 - 150, 210, 150, 20).build());
       this.addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL, (button) -> this.onCancel()).bounds(this.width / 2 + 4, 210, 150, 20).build());
    }
@@ -51,8 +51,8 @@ public class TestBlockEditScreen extends Screen {
 
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
+      super.extractRenderState(graphics);
       graphics.centeredText(this.font, (Component)this.title, this.width / 2, 10, -1);
       if (this.mode != TestBlockMode.START) {
          graphics.text(this.font, (Component)MESSAGE_LABEL, this.width / 2 - 153, 70, -6250336);
@@ -81,7 +81,7 @@ public class TestBlockEditScreen extends Screen {
 
    private void updateMode(final TestBlockMode value) {
       this.mode = value;
-      this.messageEdit.visible = value != TestBlockMode.START;
+      this.messageEdit.setVisible(value != TestBlockMode.START);
    }
 
    static {

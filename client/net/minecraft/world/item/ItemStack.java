@@ -1,6 +1,5 @@
 package net.minecraft.world.item;
 
-import com.google.common.collect.Lists;
 import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
@@ -8,6 +7,7 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.EncoderException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -43,7 +43,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.util.ExtraCodecs;
-import net.minecraft.util.Mth;
 import net.minecraft.util.NullOps;
 import net.minecraft.util.StringUtil;
 import net.minecraft.util.Unit;
@@ -123,10 +122,15 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       DataResult<?> result = validateComponents(itemStack.getComponents());
       if (result.isError()) {
          return result.map((unit) -> itemStack);
-      } else {
-         return itemStack.getCount() > itemStack.getMaxStackSize() ? DataResult.error(() -> {
+      } else if (itemStack.getCount() > itemStack.getMaxStackSize()) {
+         return DataResult.error(() -> {
             int var10000 = itemStack.getCount();
             return "Item stack with stack size of " + var10000 + " was larger than maximum: " + itemStack.getMaxStackSize();
+         });
+      } else {
+         return itemStack.isBroken() ? DataResult.error(() -> {
+            int var10000 = itemStack.getDamageValue();
+            return "Item stack damage " + var10000 + " was equal to or greater than maximum: " + itemStack.getMaxDamage();
          }) : DataResult.success(itemStack);
       }
    }
@@ -161,7 +165,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
          public ItemStack decode(final RegistryFriendlyByteBuf input) {
             ItemStack itemStack = (ItemStack)codec.decode(input);
             if (!itemStack.isEmpty()) {
-               RegistryOps<Unit> ops = input.registryAccess().createSerializationContext(NullOps.INSTANCE);
+               RegistryOps<Unit> ops = input.registries().<Unit>createSerializationContext(NullOps.INSTANCE);
                ItemStack.CODEC.encodeStart(ops, itemStack).getOrThrow(DecoderException::new);
             }
 
@@ -330,14 +334,18 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
             InteractionResult.Success success = (InteractionResult.Success)result;
             if (success.wasItemInteraction()) {
                player.awardStat(Stats.ITEM_USED.get(usedItem));
-               ItemStack transformTo = success.heldItemTransformedTo() == null ? this : success.heldItemTransformedTo();
-               ItemStack resultItemStack = transformTo.applyAfterUseComponentSideEffects(player, stackBeforeUse);
-               return success.heldItemTransformedTo(resultItemStack);
+               return this.transformAfterSuccessfulInteraction(success, player, stackBeforeUse);
             }
          }
 
          return result;
       }
+   }
+
+   public InteractionResult.Success transformAfterSuccessfulInteraction(final InteractionResult.Success success, final Player player, final ItemStack stackBeforeUse) {
+      ItemStack transformTo = success.heldItemTransformedTo() == null ? this : success.heldItemTransformedTo();
+      ItemStack resultItemStack = transformTo.applyAfterUseComponentSideEffects(player, stackBeforeUse);
+      return success.heldItemTransformedTo(resultItemStack);
    }
 
    public float getDestroySpeed(final BlockState state) {
@@ -349,9 +357,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
       boolean isInstantlyUsed = this.getUseDuration(player) <= 0;
       InteractionResult result = this.getItem().use(level, player, hand);
       if (isInstantlyUsed && result instanceof InteractionResult.Success success) {
-         ItemStack transformTo = success.heldItemTransformedTo() == null ? this : success.heldItemTransformedTo();
-         ItemStack resultItemStack = transformTo.applyAfterUseComponentSideEffects(player, stackBeforeUse);
-         return success.heldItemTransformedTo(resultItemStack);
+         return this.transformAfterSuccessfulInteraction(success, player, stackBeforeUse);
       } else {
          return result;
       }
@@ -394,11 +400,11 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
    }
 
    public int getDamageValue() {
-      return Mth.clamp((Integer)this.getOrDefault(DataComponents.DAMAGE, 0), 0, this.getMaxDamage());
+      return Math.clamp((long)(Integer)this.getOrDefault(DataComponents.DAMAGE, 0), 0, this.getMaxDamage());
    }
 
    public void setDamageValue(final int value) {
-      this.set(DataComponents.DAMAGE, Mth.clamp(value, 0, this.getMaxDamage()));
+      this.set(DataComponents.DAMAGE, Math.clamp((long)value, 0, this.getMaxDamage()));
    }
 
    public int getMaxDamage() {
@@ -834,7 +840,7 @@ public final class ItemStack implements DataComponentHolder, ItemInstance {
          boolean shouldPrintOpWarning = this.getItem().shouldPrintOpWarning(this, player);
          return shouldPrintOpWarning ? OP_NBT_WARNING : List.of();
       } else {
-         List<Component> lines = Lists.newArrayList();
+         List<Component> lines = new ArrayList();
          lines.add(this.getStyledHoverName());
          Objects.requireNonNull(lines);
          this.addDetailsToTooltip(context, display, player, tooltipFlag, lines::add);

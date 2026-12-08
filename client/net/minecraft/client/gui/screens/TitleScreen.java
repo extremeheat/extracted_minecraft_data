@@ -1,5 +1,6 @@
 package net.minecraft.client.gui.screens;
 
+import com.google.common.base.Predicates;
 import com.mojang.authlib.minecraft.BanDetails;
 import com.mojang.logging.LogUtils;
 import com.mojang.realmsclient.RealmsMainScreen;
@@ -25,17 +26,21 @@ import net.minecraft.client.gui.screens.options.AccessibilityOptionsScreen;
 import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
 import net.minecraft.client.gui.screens.options.OnlineOptionsScreen;
 import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.reporting.DraftIconButton;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.chat.report.ReportingContext;
 import net.minecraft.client.renderer.Panorama;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureProvider2d;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.DevUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.levelgen.WorldOptions;
@@ -87,9 +92,9 @@ public class TitleScreen extends Screen {
    }
 
    public static void registerTextures(final TextureManager textureManager) {
-      textureManager.registerForNextReload(LogoRenderer.MINECRAFT_LOGO);
-      textureManager.registerForNextReload(LogoRenderer.MINECRAFT_EDITION);
-      textureManager.registerForNextReload(Panorama.PANORAMA_OVERLAY);
+      textureManager.registerProvider(LogoRenderer.MINECRAFT_LOGO, TextureProvider2d.INSTANCE);
+      textureManager.registerProvider(LogoRenderer.MINECRAFT_EDITION, TextureProvider2d.INSTANCE);
+      textureManager.registerProvider(Panorama.PANORAMA_OVERLAY, TextureProvider2d.INSTANCE);
    }
 
    public boolean isPauseScreen() {
@@ -118,7 +123,7 @@ public class TitleScreen extends Screen {
       int numberOfButtons = 3;
       int currentButton = 0;
       topPos += 24;
-      this.friends = (FriendsButton)this.addRenderableWidget(CommonButtons.friends(20, (var1) -> OnlineOptionsScreen.confirmFriendsListEnabled(this.minecraft, () -> this.minecraft.gui.setScreen(new FriendsOverlayScreen(this)), this), !this.minecraft.isDemo() && !this.minecraft.isOfflineDeveloperMode()));
+      this.friends = (FriendsButton)this.addRenderableWidget(CommonButtons.friends(20, (var1) -> OnlineOptionsScreen.confirmFriendsListEnabled(this.minecraft, () -> this.minecraft.gui.setScreen(new FriendsOverlayScreen(this.minecraft, this)), this), !this.minecraft.isDemo() && !this.minecraft.isOfflineDeveloperMode()));
       ++currentButton;
       this.friends.setPosition(this.getHorizontalPosition(currentButton, 3, 20), topPos);
       SpriteIconButton language = (SpriteIconButton)this.addRenderableWidget(CommonButtons.language(20, (var1) -> this.minecraft.gui.setScreen(new LanguageSelectScreen(this, this.minecraft.options, this.minecraft.getLanguageManager())), true));
@@ -131,7 +136,13 @@ public class TitleScreen extends Screen {
       int var10002 = this.width / 2 - 100;
       topPos += 24;
       this.addRenderableWidget(var10001.bounds(var10002, topPos, 98, 20).build());
-      this.addRenderableWidget(Button.builder(Component.translatable("menu.quit"), (var1) -> this.minecraft.stop()).bounds(this.width / 2 + 2, topPos, 98, 20).build());
+      this.addRenderableWidget(new DraftIconButton(this.width / 2 + 2, topPos, 98, 20, Component.translatable("menu.quit"), (var1) -> {
+         ReportingContext var10000 = this.minecraft.getReportingContext();
+         Minecraft var10001 = this.minecraft;
+         Minecraft var10003 = this.minecraft;
+         Objects.requireNonNull(var10003);
+         var10000.draftReportHandled(var10001, this, var10003::stop, true);
+      }, PauseScreen.DRAFT_REPORT_TOOLTIP, Predicates.alwaysTrue()));
       this.addRenderableWidget(new PlainTextButton(copyrightX, this.height - 10, copyrightWidth, 10, COPYRIGHT_TEXT, (var1) -> this.minecraft.gui.setScreen(new CreditsAndAttributionScreen(this)), this.font));
       if (this.realmsNotificationsScreen == null) {
          this.realmsNotificationsScreen = new RealmsNotificationsScreen();
@@ -150,7 +161,7 @@ public class TitleScreen extends Screen {
 
    private int createNormalMenuOptions(int topPos, final int spacing) {
       Button singleplayerButton = (Button)this.addRenderableWidget(Button.builder(Component.translatable("menu.singleplayer"), (var1) -> this.minecraft.gui.setScreen(new SelectWorldScreen(this))).bounds(this.width / 2 - 100, topPos, 200, 20).build());
-      if (SharedConstants.IS_RUNNING_IN_IDE) {
+      if (DevUtil.IS_RUNNING_IN_IDE) {
          this.addRenderableWidget(Button.builder(Component.literal("TW"), (var1) -> CreateWorldScreen.testWorld(this.minecraft, () -> this.minecraft.gui.setScreen(this))).bounds(singleplayerButton.getX() + singleplayerButton.getWidth() + 2, topPos, 20, 20).build());
       }
 
@@ -219,7 +230,7 @@ public class TitleScreen extends Screen {
       }
    }
 
-   public void extractRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractRenderState(final GuiGraphicsExtractor graphics) {
       if (this.fadeInStart == 0L && this.fading) {
          this.fadeInStart = Util.getMillis();
       }
@@ -230,15 +241,15 @@ public class TitleScreen extends Screen {
          if (fade > 1.0F) {
             this.fading = false;
          } else {
-            fade = Mth.clamp(fade, 0.0F, 1.0F);
+            fade = Math.clamp(fade, 0.0F, 1.0F);
             widgetFade = Mth.clampedMap(fade, 0.5F, 1.0F, 0.0F, 1.0F);
          }
 
          this.fadeWidgets(widgetFade);
       }
 
-      this.extractPanorama(graphics, a);
-      super.extractRenderState(graphics, mouseX, mouseY, a);
+      this.extractPanorama(graphics);
+      super.extractRenderState(graphics);
       this.logoRenderer.extractRenderState(graphics, this.width, this.logoRenderer.keepLogoThroughFade() ? 1.0F : widgetFade);
       if (this.splash != null && !(Boolean)this.minecraft.options.hideSplashTexts().get()) {
          this.splash.extractRenderState(graphics, this.width, this.font, widgetFade);
@@ -255,12 +266,12 @@ public class TitleScreen extends Screen {
 
       graphics.text(this.font, (String)versionString, 2, this.height - 10, ARGB.white(widgetFade));
       if (this.realmsNotificationsEnabled() && widgetFade >= 1.0F) {
-         this.realmsNotificationsScreen.extractRenderState(graphics, mouseX, mouseY, a);
+         this.realmsNotificationsScreen.extractRenderState(graphics);
       }
 
    }
 
-   public void extractBackground(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
+   public void extractBackground(final GuiGraphicsExtractor graphics) {
    }
 
    public boolean mouseClicked(final MouseButtonEvent event, final boolean doubleClick) {

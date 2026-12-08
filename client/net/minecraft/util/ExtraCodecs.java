@@ -5,6 +5,7 @@ import com.google.common.collect.HashBiMap;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableMultimap;
+import com.google.common.collect.Range;
 import com.google.common.primitives.UnsignedBytes;
 import com.google.gson.JsonElement;
 import com.mojang.authlib.GameProfile;
@@ -316,6 +317,13 @@ public class ExtraCodecs {
       return floatRangeMinInclusiveWithMessage(minInclusive, maxInclusive, (n) -> "Value must be within range [" + minInclusive + ";" + maxInclusive + "]: " + n);
    }
 
+   public static <T extends Comparable<T>> Codec<T> inRange(final Codec<T> raw, final Range<T> bounds) {
+      return raw.validate((value) -> bounds.contains(value) ? DataResult.success(value) : DataResult.error(() -> {
+            String var10000 = String.valueOf(bounds);
+            return "Value must be within range " + var10000 + ": " + String.valueOf(value);
+         }));
+   }
+
    public static <T> Codec<List<T>> nonEmptyList(final Codec<List<T>> listCodec) {
       return listCodec.validate((list) -> list.isEmpty() ? DataResult.error(() -> "List must have contents") : DataResult.success(list));
    }
@@ -531,6 +539,39 @@ public class ExtraCodecs {
       return optionalAlwaysPresentFieldOf(elementCodec, name, defaultValue, false);
    }
 
+   public static <K, V> Codec<V> singleKeyDispatch(final Codec<K> keyCodec, final Function<V, K> keyGetter, final Function<K, Codec<V>> valueCodecGetter) {
+      return new Codec<V>() {
+         public <T> DataResult<Pair<V, T>> decode(final DynamicOps<T> ops, final T input) {
+            return ops.getMap(input).flatMap((map) -> {
+               List<Pair<T, T>> entries = map.entries().toList();
+               if (entries.size() != 1) {
+                  return DataResult.error(() -> {
+                     int var10000 = entries.size();
+                     return "Expected one field, got " + var10000 + " in " + String.valueOf(input);
+                  });
+               } else {
+                  Pair<T, T> entry = (Pair)entries.getFirst();
+                  return keyCodec.parse(ops, entry.getFirst()).flatMap((key) -> {
+                     Codec<V> valueCodec = (Codec)valueCodecGetter.apply(key);
+                     return valueCodec.parse(ops, entry.getSecond()).map((value) -> Pair.of(value, input));
+                  });
+               }
+            });
+         }
+
+         public <T> DataResult<T> encode(final V input, final DynamicOps<T> ops, final T prefix) {
+            if (!Objects.equals(prefix, ops.empty())) {
+               return DataResult.error(() -> "Cannot merge single-key dispatched value with " + String.valueOf(prefix));
+            } else {
+               K key = (K)keyGetter.apply(input);
+               DataResult<T> keyResult = keyCodec.encodeStart(ops, key);
+               DataResult<T> valueResult = ((Codec)valueCodecGetter.apply(key)).encodeStart(ops, input);
+               return keyResult.apply2stable((encodedKey, encodedValue) -> ops.createMap(Map.of(encodedKey, encodedValue)), valueResult);
+            }
+         }
+      };
+   }
+
    static {
       JSON = converter(JsonOps.INSTANCE);
       JAVA = converter(JavaOps.INSTANCE);
@@ -609,7 +650,7 @@ public class ExtraCodecs {
 
          });
          return new PropertyMap(result.build());
-      }, (propertyMap) -> Either.right(propertyMap.values().stream().toList()));
+      }, (propertyMap) -> Either.right(List.copyOf(propertyMap.values())));
       PLAYER_NAME = Codec.string(0, 16).validate((name) -> StringUtil.isValidPlayerName(name) ? DataResult.success(name) : DataResult.error(() -> "Player name contained disallowed characters: '" + name + "'"));
       AUTHLIB_GAME_PROFILE = gameProfileCodec(UUIDUtil.AUTHLIB_CODEC).codec();
       STORED_GAME_PROFILE = gameProfileCodec(UUIDUtil.CODEC);

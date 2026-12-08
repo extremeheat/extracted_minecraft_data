@@ -2,16 +2,16 @@ package net.minecraft.client.renderer;
 
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Sets;
+import com.google.common.collect.Streams;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonSyntaxException;
+import com.mojang.blaze3d.pipeline.PipelineBuilder;
 import com.mojang.blaze3d.pipeline.PipelineCache;
+import com.mojang.blaze3d.pipeline.ShaderSource;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
-import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
 import com.mojang.renderpearl.api.pipeline.ShaderType;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
@@ -28,6 +28,9 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.Identifier;
@@ -41,8 +44,8 @@ import org.slf4j.Logger;
 
 public class ShaderManager implements PreparableReloadListener, AutoCloseable {
    private static final Logger LOGGER = LogUtils.getLogger();
-   public static final int MAX_LOG_LENGTH = 32768;
    public static final String SHADER_PATH = "shaders";
+   private static final ShaderType[] SHADER_TYPES = ShaderType.values();
    public static final String SHADER_INCLUDE_PATH = "shaders/include/";
    public static final String SHADER_INCLUDE_EXTENSION = ".glsl";
    public static final FileToIdConverter SHADER_INCLUDE_CONVERTER = new FileToIdConverter("shaders/include", ".glsl");
@@ -65,18 +68,26 @@ public class ShaderManager implements PreparableReloadListener, AutoCloseable {
 
    public final CompletableFuture<Void> reload(final PreparableReloadListener.SharedState currentReload, final Executor taskExecutor, final PreparableReloadListener.PreparationBarrier preparationBarrier, final Executor reloadExecutor) {
       ResourceManager manager = currentReload.resourceManager();
-      GpuDevice device = RenderSystem.getDevice();
+      PipelineCompilationContext context = preparePipelineCompilationContext();
+      PipelineBuilder pipelineBuilder = RenderSystem.getPipelineBuilder();
       CompletableFuture var10000 = CompletableFuture.supplyAsync(() -> loadConfigs(manager), taskExecutor).thenComposeAsync((configs) -> {
-         List<RenderPipeline> requiredPipelines = RenderPipelines.requiredPipelines();
-         List<RenderPipeline> optionalPipelines = RenderPipelines.optionalPipelines();
-         return compilePipelines(device, configs, requiredPipelines, taskExecutor, reloadExecutor).thenCombine(compilePipelines(device, configs, optionalPipelines, taskExecutor, reloadExecutor), (compiledRequiredPipelines, compiledOptionalPipelines) -> new PendingResults(configs, requiredPipelines, optionalPipelines, compiledRequiredPipelines, compiledOptionalPipelines));
+         Stream<PipelineCache.Key> staticPipelines = RenderPipelines.staticPipelinesToPrecompile();
+         Stream<PipelineCache.Key> dynamicPipelines = RenderPipelines.dynamicPipelinesToPrecompile(context);
+         List<PipelineCache.Key> requiredPipelines = Streams.concat(new Stream[]{staticPipelines, dynamicPipelines}).toList();
+         return compilePipelines(pipelineBuilder, configs, requiredPipelines, taskExecutor, reloadExecutor).thenApply((compiledRequiredPipelines) -> new PendingResults(configs, requiredPipelines, compiledRequiredPipelines));
       }, reloadExecutor);
       Objects.requireNonNull(preparationBarrier);
-      return var10000.thenCompose(preparationBarrier::wait).thenAcceptAsync((compilations) -> this.apply(device, compilations), reloadExecutor);
+      return var10000.thenCompose(preparationBarrier::wait).thenAcceptAsync((compilations) -> this.apply(pipelineBuilder, compilations), reloadExecutor);
    }
 
-   private static CompletableFuture<List<@Nullable CompiledRenderPipeline>> compilePipelines(final GpuDevice device, final ShaderSource shaderSource, final List<RenderPipeline> pipelines, final Executor taskExecutor, final Executor reloadExecutor) {
-      return Util.sequence(pipelines.stream().map((pipeline) -> device.compilePipeline(pipeline, shaderSource, taskExecutor).thenApplyAsync(CompiledRenderPipeline.Pending::finishCompile, reloadExecutor)).toList());
+   private static PipelineCompilationContext preparePipelineCompilationContext() {
+      OptionsRenderState optionsRenderState = new OptionsRenderState();
+      Minecraft.getInstance().options.extractRenderState(optionsRenderState);
+      return new PipelineCompilationContext(optionsRenderState, RenderSystem.isMultidrawIndirectAvailable());
+   }
+
+   private static CompletableFuture<List<@Nullable CompiledRenderPipeline>> compilePipelines(final PipelineBuilder pipelineBuilder, final ShaderSource shaderSource, final List<PipelineCache.Key> pipelines, final Executor taskExecutor, final Executor reloadExecutor) {
+      return Util.sequence(pipelines.stream().map((pipelineKey) -> pipelineBuilder.compilePipeline(pipelineKey.pipeline(), pipelineKey.subpass(), shaderSource, taskExecutor).thenApplyAsync(CompiledRenderPipeline.Pending::finishCompile, reloadExecutor)).toList());
    }
 
    private static Configs loadConfigs(final ResourceManager manager) {
@@ -86,7 +97,7 @@ public class ShaderManager implements PreparableReloadListener, AutoCloseable {
 
       for(Map.Entry<Identifier, Resource> entry : files.entrySet()) {
          Identifier location = (Identifier)entry.getKey();
-         ShaderType shaderType = ShaderType.byLocation(location);
+         ShaderType shaderType = shaderTypeByLocation(location);
          if (shaderType != null) {
             loadShader(location, (Resource)entry.getValue(), shaderType, shaderSources);
          } else if (SHADER_INCLUDE_CONVERTER.matches(location)) {
@@ -106,7 +117,7 @@ public class ShaderManager implements PreparableReloadListener, AutoCloseable {
    private static void loadShader(final Identifier location, final Resource resource, final ShaderType type, final ImmutableMap.Builder<ShaderSourceKey, String> output) {
       try {
          String contents = resource.readAllAsString();
-         Identifier id = type.idConverter().fileToId(location);
+         Identifier id = (new FileToIdConverter("shaders", type.getExtension())).fileToId(location);
          output.put(new ShaderSourceKey(id, type), contents);
       } catch (IOException e) {
          LOGGER.error("Failed to load shader source at {}", location, e);
@@ -174,47 +185,37 @@ public class ShaderManager implements PreparableReloadListener, AutoCloseable {
       return SHADER_INCLUDE_CONVERTER.fileToId(location).withSuffix(".glsl");
    }
 
-   private void apply(final GpuDevice device, final PendingResults compilations) {
+   private static @Nullable ShaderType shaderTypeByLocation(final Identifier location) {
+      for(ShaderType type : SHADER_TYPES) {
+         if (location.getPath().endsWith(type.getExtension())) {
+            return type;
+         }
+      }
+
+      return null;
+   }
+
+   private void apply(final PipelineBuilder pipelineBuilder, final PendingResults compilations) {
       PostChainCache newPostChains = new PostChainCache(compilations.configs);
       List<Identifier> failedLoads = new ArrayList();
-      PipelineCache pipelineCache = new PipelineCache(device, compilations.configs);
+      PipelineCache pipelineCache = new PipelineCache(pipelineBuilder, compilations.configs);
       pipelineCache.clear();
 
       for(int i = 0; i < compilations.requiredPipelines.size(); ++i) {
-         RenderPipeline pipeline = (RenderPipeline)compilations.requiredPipelines.get(i);
+         PipelineCache.Key pipeline = (PipelineCache.Key)compilations.requiredPipelines.get(i);
          CompiledRenderPipeline compiled = (CompiledRenderPipeline)compilations.compiledRequiredPipelines.get(i);
          if (compiled != null) {
             pipelineCache.insert(pipeline, compiled);
          } else {
-            failedLoads.add(pipeline.getLocation());
+            failedLoads.add(pipeline.pipeline().getLocation());
          }
       }
 
       if (!failedLoads.isEmpty()) {
-         for(CompiledRenderPipeline builtPipeline : compilations.compiledOptionalPipelines) {
-            if (builtPipeline != null) {
-               builtPipeline.close();
-            }
-         }
-
          pipelineCache.close();
          Stream var10002 = failedLoads.stream().map((entry) -> " - " + String.valueOf(entry));
          throw new RuntimeException("Failed to load required shader programs:\n" + (String)var10002.collect(Collectors.joining("\n")));
       } else {
-         for(int i = 0; i < compilations.optionalPipelines.size(); ++i) {
-            RenderPipeline pipeline = (RenderPipeline)compilations.optionalPipelines.get(i);
-            CompiledRenderPipeline compiled = (CompiledRenderPipeline)compilations.compiledOptionalPipelines.get(i);
-            if (compiled != null) {
-               pipelineCache.insert(pipeline, compiled);
-            } else {
-               failedLoads.add(pipeline.getLocation());
-            }
-         }
-
-         if (!failedLoads.isEmpty()) {
-            LOGGER.warn("Failed to load optional shader programs:\n{}", failedLoads.stream().map((entry) -> " - " + String.valueOf(entry)).collect(Collectors.joining("\n")));
-         }
-
          this.postChains.close();
          this.postChains = newPostChains;
          PipelineCache oldPipelineCache = RenderSystem.setCurrentPipelineCache(pipelineCache);
@@ -292,7 +293,7 @@ public class ShaderManager implements PreparableReloadListener, AutoCloseable {
       }
    }
 
-   private static record PendingResults(Configs configs, List<RenderPipeline> requiredPipelines, List<RenderPipeline> optionalPipelines, List<@Nullable CompiledRenderPipeline> compiledRequiredPipelines, List<@Nullable CompiledRenderPipeline> compiledOptionalPipelines) {
+   private static record PendingResults(Configs configs, List<PipelineCache.Key> requiredPipelines, List<@Nullable CompiledRenderPipeline> compiledRequiredPipelines) {
       private PendingResults {
          super();
       }
@@ -358,6 +359,12 @@ public class ShaderManager implements PreparableReloadListener, AutoCloseable {
    public static class CompilationException extends Exception {
       public CompilationException(final String message) {
          super(message);
+      }
+   }
+
+   public static record PipelineCompilationContext(OptionsRenderState options, boolean multidraw) {
+      public PipelineCompilationContext {
+         super();
       }
    }
 }

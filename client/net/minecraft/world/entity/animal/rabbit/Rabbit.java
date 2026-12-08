@@ -1,10 +1,6 @@
 package net.minecraft.world.entity.animal.rabbit;
 
 import com.mojang.serialization.Codec;
-import com.mojang.serialization.codecs.PrimitiveCodec;
-import io.netty.buffer.ByteBuf;
-import java.util.Objects;
-import java.util.function.IntFunction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentGetter;
@@ -12,7 +8,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
-import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.codec.EnumStreamCodec;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -24,7 +20,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.util.ByIdMap;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.StringRepresentable;
@@ -73,6 +68,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CarrotBlock;
+import net.minecraft.world.level.block.LevelEvent;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.gamerules.GameRules;
@@ -494,12 +490,11 @@ public class Rabbit extends Animal {
       EVIL(99, "evil");
 
       public static final Variant DEFAULT = BROWN;
-      private static final IntFunction<Variant> BY_ID = ByIdMap.<Variant>sparse(Variant::id, values(), DEFAULT);
+      public static final EnumStreamCodec<Variant> STREAM_CODEC = ByteBufCodecs.<Variant>sparseEnumCodec(Variant.class, Variant::id, DEFAULT);
       public static final Codec<Variant> CODEC = StringRepresentable.<Variant>fromEnum(Variant::values);
       /** @deprecated */
       @Deprecated
-      public static final Codec<Variant> LEGACY_CODEC;
-      public static final StreamCodec<ByteBuf, Variant> STREAM_CODEC;
+      public static final Codec<Variant> LEGACY_CODEC = Codec.INT.xmap(Variant::byId, Variant::id);
       private final int id;
       private final String name;
 
@@ -517,20 +512,12 @@ public class Rabbit extends Animal {
       }
 
       public static Variant byId(final int id) {
-         return (Variant)BY_ID.apply(id);
+         return STREAM_CODEC.byId(id);
       }
 
       // $FF: synthetic method
       private static Variant[] $values() {
          return new Variant[]{BROWN, WHITE, BLACK, WHITE_SPLOTCHED, GOLD, SALT, EVIL};
-      }
-
-      static {
-         PrimitiveCodec var10000 = Codec.INT;
-         IntFunction var10001 = BY_ID;
-         Objects.requireNonNull(var10001);
-         LEGACY_CODEC = var10000.xmap(var10001::apply, Variant::id);
-         STREAM_CODEC = ByteBufCodecs.idMapper(BY_ID, Variant::id);
       }
    }
 
@@ -659,7 +646,7 @@ public class Rabbit extends Animal {
                } else {
                   level.setBlock(cropsPos, (BlockState)blockState.setValue(CarrotBlock.AGE, carrotAge - 1), 2);
                   level.gameEvent(GameEvent.BLOCK_CHANGE, cropsPos, GameEvent.Context.of((Entity)this.rabbit));
-                  level.levelEvent(2001, cropsPos, Block.getId(blockState));
+                  LevelEvent.playParticlesAndSoundDestroyBlock(this.rabbit, level, cropsPos, blockState);
                }
 
                this.rabbit.moreCarrotTicks = 40;

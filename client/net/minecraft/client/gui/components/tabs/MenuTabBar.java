@@ -1,15 +1,17 @@
 package net.minecraft.client.gui.components.tabs;
 
-import com.google.common.collect.ImmutableList;
 import com.google.common.collect.UnmodifiableIterator;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ActiveTextCollector;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.TabButton;
 import net.minecraft.client.gui.components.WidgetSprites;
+import net.minecraft.client.gui.layouts.LinearLayout;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
@@ -19,19 +21,19 @@ public class MenuTabBar extends TabNavigationBar {
    private static final int MAX_WIDTH = 400;
    private static final int MARGIN = 14;
 
-   public MenuTabBar(final int x, final int y, final int width, final int height, final TabManager tabManager, final ImmutableList<TabButton> tabButtons, final ImmutableList<Tab> tabs) {
-      super(x, y, width, height, tabManager, tabButtons, tabs);
+   public MenuTabBar(final int x, final int y, final int width, final int height, final TabManager tabManager, final Map<TabNavigationBar.Align, TabNavigationBar.TabGroup> tabGroups, final Component name) {
+      super(x, y, width, height, LinearLayout.Orientation.HORIZONTAL, 0, tabManager, tabGroups, name);
    }
 
    public static Builder builder(final TabManager tabManager, final int width) {
       return new Builder(tabManager, width);
    }
 
-   protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-      graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.HEADER_SEPARATOR, 0, this.layout.getY() + this.layout.getHeight() - 2, 0.0F, 0.0F, ((TabButton)this.tabButtons.getFirst()).getX(), 2, 32, 2);
+   protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
+      graphics.blit(GuiPipeline.TEXTURED, Screen.HEADER_SEPARATOR, 0, this.layout.getY() + this.layout.getHeight() - 2, 0.0F, 0.0F, ((TabButton)this.tabButtons.getFirst()).getX(), 2, 32, 2);
       int afterLastTab = ((TabButton)this.tabButtons.get(this.tabButtons.size() - 1)).getRight();
-      graphics.blit(RenderPipelines.GUI_TEXTURED, Screen.HEADER_SEPARATOR, afterLastTab, this.layout.getY() + this.layout.getHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
-      super.extractWidgetRenderState(graphics, mouseX, mouseY, a);
+      graphics.blit(GuiPipeline.TEXTURED, Screen.HEADER_SEPARATOR, afterLastTab, this.layout.getY() + this.layout.getHeight() - 2, 0.0F, 0.0F, this.width, 2, 32, 2);
+      super.extractWidgetRenderState(graphics);
    }
 
    public void arrangeElements(final int width) {
@@ -52,24 +54,16 @@ public class MenuTabBar extends TabNavigationBar {
 
    public static class Builder extends TabNavigationBar.Builder {
       private Builder(final TabManager tabManager, final int width) {
-         super(tabManager, 0, 0, width, 24);
+         super(tabManager, 0, 0, width, 24, LinearLayout.Orientation.HORIZONTAL);
       }
 
-      public Builder addTab(final Tab tab) {
-         super.addTab(new MenuTabButton(this.tabManager, tab, 0, this.height), tab);
-         return this;
-      }
-
-      public Builder addTabs(final Tab... tabs) {
-         for(Tab tab : tabs) {
-            this.addTab(tab);
-         }
-
+      public Builder addTab(final Component label, final Tab tab) {
+         super.addTab(new MenuTabButton(this.tabManager, tab, 0, this.height, label), tab);
          return this;
       }
 
       public MenuTabBar build() {
-         return new MenuTabBar(this.x, this.y, this.width, this.height, this.tabManager, ImmutableList.copyOf(this.tabButtons), ImmutableList.copyOf(this.tabs));
+         return new MenuTabBar(this.x, this.y, this.width, this.height, this.tabManager, this.groups, this.name);
       }
    }
 
@@ -81,28 +75,28 @@ public class MenuTabBar extends TabNavigationBar {
       private static final int UNDERLINE_MARGIN_X = 4;
       private static final int UNDERLINE_MARGIN_BOTTOM = 2;
 
-      public MenuTabButton(final TabManager tabManager, final Tab tab, final int width, final int height) {
-         super(tabManager, tab, width, height);
+      public MenuTabButton(final TabManager tabManager, final Tab tab, final int width, final int height, final Component label) {
+         super(tabManager, tab, width, height, label);
       }
 
-      protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics, final int mouseX, final int mouseY, final float a) {
-         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SPRITES.get(this.isSelected(), this.isHoveredOrFocused()), this.getX(), this.getY(), this.width, this.height);
+      protected void extractWidgetRenderState(final GuiGraphicsExtractor graphics) {
+         graphics.blitSprite(GuiPipeline.TEXTURED, SPRITES.get(this.isSelected(), this.isHighlighted()), this.getX(), this.getY(), this.width, this.height);
          Font font = Minecraft.getInstance().font;
          int underlineColor = this.active ? -1 : -6250336;
          if (this.isSelected()) {
-            this.renderMenuBackground(graphics, this.getX() + 2, this.getY() + 2, this.getRight() - 2, this.getBottom());
-            this.renderFocusUnderline(graphics, font, underlineColor);
+            this.extractMenuBackground(graphics, this.getX() + 2, this.getY() + 2, this.getRight() - 2, this.getBottom());
+            this.extractFocusUnderline(graphics, font, underlineColor);
          }
 
-         this.renderLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+         this.extractLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
          this.handleCursor(graphics);
       }
 
-      protected void renderMenuBackground(final GuiGraphicsExtractor graphics, final int x0, final int y0, final int x1, final int y1) {
+      protected void extractMenuBackground(final GuiGraphicsExtractor graphics, final int x0, final int y0, final int x1, final int y1) {
          Screen.extractMenuBackgroundTexture(graphics, Screen.MENU_BACKGROUND, x0, y0, 0.0F, 0.0F, x1 - x0, y1 - y0);
       }
 
-      private void renderLabel(final ActiveTextCollector output) {
+      private void extractLabel(final ActiveTextCollector output) {
          int left = this.getX() + 1;
          int top = this.getY() + (this.isSelected() ? 0 : 3);
          int right = this.getX() + this.getWidth() - 1;
@@ -110,7 +104,7 @@ public class MenuTabBar extends TabNavigationBar {
          output.acceptScrollingWithDefaultCenter(this.getMessage(), left, right, top, bottom);
       }
 
-      private void renderFocusUnderline(final GuiGraphicsExtractor graphics, final Font font, final int color) {
+      private void extractFocusUnderline(final GuiGraphicsExtractor graphics, final Font font, final int color) {
          int width = Math.min(font.width((FormattedText)this.getMessage()), this.getWidth() - 4);
          int left = this.getX() + (this.getWidth() - width) / 2;
          int top = this.getY() + this.getHeight() - 2;

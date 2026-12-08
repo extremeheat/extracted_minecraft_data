@@ -1,10 +1,10 @@
 package net.minecraft.world.level.block.entity;
 
-import com.google.common.collect.Lists;
 import com.mojang.serialization.Codec;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import it.unimi.dsi.fastutil.objects.Reference2IntMap;
 import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -212,7 +212,7 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
             entity.cookingTimer = 0;
          }
       } else if (entity.cookingTimer > 0) {
-         entity.cookingTimer = Mth.clamp(entity.cookingTimer - 2, 0, entity.cookingTotalTime);
+         entity.cookingTimer = Math.clamp((long)(entity.cookingTimer - 2), 0, Math.max(0, entity.cookingTotalTime));
       }
 
       if (wasLit != isLit) {
@@ -372,14 +372,18 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
    }
 
    public List<RecipeHolder<?>> getRecipesToAwardAndPopExperience(final ServerLevel level, final Vec3 position) {
-      List<RecipeHolder<?>> recipesToAward = Lists.newArrayList();
+      List<RecipeHolder<?>> recipesToAward = new ArrayList();
       ObjectIterator var4 = this.recipesUsed.reference2IntEntrySet().iterator();
 
       while(var4.hasNext()) {
          Reference2IntMap.Entry<ResourceKey<Recipe<?>>> entry = (Reference2IntMap.Entry)var4.next();
          level.recipeAccess().byKey((ResourceKey)entry.getKey()).ifPresent((recipe) -> {
             recipesToAward.add(recipe);
-            createExperience(level, position, entry.getIntValue(), ((AbstractCookingRecipe)recipe.value()).experience());
+            Recipe patt0$temp = recipe.value();
+            if (patt0$temp instanceof AbstractCookingRecipe cookingRecipe) {
+               createExperience(level, position, entry.getIntValue(), cookingRecipe.experience());
+            }
+
          });
       }
 

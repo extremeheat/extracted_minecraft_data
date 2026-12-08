@@ -119,7 +119,7 @@ public class ServerPlayerGameMode {
          if (blockState.isAir()) {
             this.hasDelayedDestroy = false;
          } else {
-            float destroyProgress = this.incrementDestroyProgress(blockState, this.delayedDestroyPos, this.delayedTickStart);
+            float destroyProgress = this.incrementDestroyProgress(blockState, this.delayedDestroyPos, this.gameTicks - this.delayedTickStart);
             if (destroyProgress >= 1.0F) {
                this.hasDelayedDestroy = false;
                this.destroyBlock(this.delayedDestroyPos);
@@ -133,15 +133,17 @@ public class ServerPlayerGameMode {
             this.isDestroyingBlock = false;
          } else {
             int ticksSpentDestroying = this.gameTicks - this.destroyProgressStart;
-            int event;
-            if (ticksSpentDestroying % 4 == 0) {
-               event = 2020;
-            } else {
-               event = 2019;
-            }
+            float destroyProgress = this.incrementDestroyProgress(blockState, this.destroyPos, ticksSpentDestroying);
+            if (destroyProgress >= 0.0F && destroyProgress <= 1.0F) {
+               int event;
+               if (ticksSpentDestroying % 4 == 0) {
+                  event = 2020;
+               } else {
+                  event = 2019;
+               }
 
-            this.incrementDestroyProgress(blockState, this.destroyPos, ticksSpentDestroying);
-            this.level.levelEvent((Entity)null, event, this.destroyPos, this.destroyDirection.ordinal());
+               this.level.levelEvent((Entity)null, event, this.destroyPos, this.destroyDirection.ordinal());
+            }
          }
       }
 
@@ -369,10 +371,10 @@ public class ServerPlayerGameMode {
             player.openMenu(menuProvider);
             return InteractionResult.CONSUME;
          } else {
-            Block var17 = state.getBlock();
-            if (var17 instanceof Portal) {
-               Portal portal = (Portal)var17;
-               ServerLevel serverLevel = player.level();
+            ServerLevel serverLevel = player.level();
+            Block var19 = state.getBlock();
+            if (var19 instanceof Portal) {
+               Portal portal = (Portal)var19;
                TeleportTransition teleportTransition = portal.getPortalDestination(serverLevel, player, pos);
                if (teleportTransition != null) {
                   if (player.getCamera() != player) {

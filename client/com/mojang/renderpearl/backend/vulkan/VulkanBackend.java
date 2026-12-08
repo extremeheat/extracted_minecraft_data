@@ -1,6 +1,5 @@
 package com.mojang.renderpearl.backend.vulkan;
 
-import com.mojang.blaze3d.platform.NativeLibrariesBootstrap;
 import com.mojang.logging.LogUtils;
 import com.mojang.renderpearl.api.device.BackendCreationException;
 import com.mojang.renderpearl.api.device.GpuBackend;
@@ -52,6 +51,15 @@ public class VulkanBackend implements GpuBackend {
       super();
    }
 
+   private static boolean isVulkanLoaderAvailable() {
+      try {
+         VK.getFunctionProvider();
+         return true;
+      } catch (Throwable var1) {
+         return false;
+      }
+   }
+
    public String getName() {
       return "Vulkan";
    }
@@ -60,7 +68,7 @@ public class VulkanBackend implements GpuBackend {
       if (!this.libraryLoaded) {
          if (this.libraryLoadFailure != null) {
             throw this.libraryLoadFailure;
-         } else if (!NativeLibrariesBootstrap.isVulkanLoaderAvailable()) {
+         } else if (!isVulkanLoaderAvailable()) {
             this.libraryLoadFailure = new BackendCreationException("Vulkan loader library is missing", BackendCreationException.Reason.VULKAN_LOADER_MISSING);
             throw this.libraryLoadFailure;
          } else if (!SDLVulkan.SDL_Vulkan_LoadLibrary(((SharedLibrary)VK.getFunctionProvider()).getPath())) {
@@ -109,7 +117,7 @@ public class VulkanBackend implements GpuBackend {
       try {
          Object var5;
          try (
-            VulkanInstance instance = new VulkanInstance(0, false, false);
+            VulkanInstance instance = new VulkanInstance("RenderPearl", 0, 0, false, false);
             VulkanPhysicalDevice physicalDevice = findPhysicalDevice(instance, requiredFeatureSets, requiredIfExtensionsAvailableFeatureSets);
          ) {
             var5 = null;
@@ -125,8 +133,8 @@ public class VulkanBackend implements GpuBackend {
       return SDLVideo.SDL_CreateWindow(title, width, height, 268435456L | flags);
    }
 
-   public GpuDevice createDevice(final GpuDebugOptions debugOptions) throws BackendCreationException {
-      if (!NativeLibrariesBootstrap.isVulkanLoaderAvailable()) {
+   public GpuDevice createDevice(final String applicationName, final int applicationVersion, final GpuDebugOptions debugOptions) throws BackendCreationException {
+      if (!isVulkanLoaderAvailable()) {
          throw new BackendCreationException("Vulkan loader library is missing", BackendCreationException.Reason.VULKAN_LOADER_MISSING);
       } else {
          Set<FeatureSet> requiredFeatureSets = VulkanFeatureSets.requiredFeatureSets();
@@ -141,7 +149,7 @@ public class VulkanBackend implements GpuBackend {
          FeatureSet enabledFeatures;
          try {
             boolean renderdocAttached = "1".equals(System.getenv("ENABLE_VULKAN_RENDERDOC_CAPTURE"));
-            instance = new VulkanInstance(debugOptions.logLevel(), debugOptions.useLabels() || renderdocAttached, debugOptions.useValidationLayers());
+            instance = new VulkanInstance(applicationName, applicationVersion, debugOptions.logLevel(), debugOptions.useLabels() || renderdocAttached, debugOptions.useValidationLayers());
             physicalDevice = findPhysicalDevice(instance, requiredFeatureSets, requiredIfExtensionsAvailableFeatureSets);
             Set<String> deviceExtensions = VulkanUtils.enumerateExtensions(physicalDevice.vkPhysicalDevice());
             Set<FeatureSet> enabledFeatureSets = new ObjectOpenHashSet(requiredFeatureSets);
@@ -195,7 +203,7 @@ public class VulkanBackend implements GpuBackend {
             throw e;
          }
 
-         return new FrontendGpuDevice(new VulkanDevice(instance, physicalDevice, enabledFeatures, device, vma, checkpointExtension));
+         return new FrontendGpuDevice(new VulkanDevice(instance, physicalDevice, enabledFeatures, device, vma, checkpointExtension), debugOptions);
       }
    }
 
@@ -247,6 +255,8 @@ public class VulkanBackend implements GpuBackend {
             throw new BackendCreationException("No Vulkan capable devices", BackendCreationException.Reason.VULKAN_NO_DEVICE);
          }
 
+         boolean allowCPUDevices = System.getProperty("renderpearl.vulkan.allowcpudevice") != null;
+
          for(int i = 0; i < numDevices; ++i) {
             if (pPhysicalDevices.get(i) != 0L) {
                VkPhysicalDevice currentDevice = new VkPhysicalDevice(pPhysicalDevices.get(i), instance.vkInstance());
@@ -255,6 +265,8 @@ public class VulkanBackend implements GpuBackend {
                   if (deviceFailureReason == null) {
                      deviceFailureReason = failureReason;
                   }
+               } else if (!allowCPUDevices && isDeviceCpu(currentDevice)) {
+                  LOGGER.info("Skipping CPU device: {}", getDeviceName(currentDevice));
                } else if (selectedDevice == null) {
                   selectedDevice = currentDevice;
                } else if (isDeviceDiscrete(currentDevice) && !isDeviceDiscrete(selectedDevice)) {
@@ -264,16 +276,16 @@ public class VulkanBackend implements GpuBackend {
                }
             }
          }
-      } catch (Throwable var13) {
+      } catch (Throwable var14) {
          if (stack != null) {
             try {
                stack.close();
-            } catch (Throwable var12) {
-               var13.addSuppressed(var12);
+            } catch (Throwable var13) {
+               var14.addSuppressed(var13);
             }
          }
 
-         throw var13;
+         throw var14;
       }
 
       if (stack != null) {
@@ -345,14 +357,41 @@ public class VulkanBackend implements GpuBackend {
       return var3;
    }
 
+   private static boolean isDeviceCpu(final VkPhysicalDevice vkPhysicalDevice) {
+      MemoryStack stack = MemoryStack.stackPush();
+
+      boolean var3;
+      try {
+         VkPhysicalDeviceProperties2 deviceProperties = VkPhysicalDeviceProperties2.calloc(stack).sType$Default();
+         VK12.vkGetPhysicalDeviceProperties2(vkPhysicalDevice, deviceProperties);
+         var3 = deviceProperties.properties().deviceType() == 4;
+      } catch (Throwable var5) {
+         if (stack != null) {
+            try {
+               stack.close();
+            } catch (Throwable var4) {
+               var5.addSuppressed(var4);
+            }
+         }
+
+         throw var5;
+      }
+
+      if (stack != null) {
+         stack.close();
+      }
+
+      return var3;
+   }
+
    private static String getDeviceName(final VkPhysicalDevice vkPhysicalDevice) {
       MemoryStack stack = MemoryStack.stackPush();
 
       String var3;
       try {
-         VkPhysicalDeviceProperties2 deviceProperties = VkPhysicalDeviceProperties2.calloc(stack).sType$Default();
-         VK12.vkGetPhysicalDeviceProperties2(vkPhysicalDevice, deviceProperties);
-         var3 = deviceProperties.properties().deviceNameString();
+         VkPhysicalDeviceProperties properties = VkPhysicalDeviceProperties.calloc(stack);
+         VK12.vkGetPhysicalDeviceProperties(vkPhysicalDevice, properties);
+         var3 = properties.deviceNameString();
       } catch (Throwable var5) {
          if (stack != null) {
             try {
@@ -373,12 +412,12 @@ public class VulkanBackend implements GpuBackend {
    }
 
    private static BackendCreationException checkDeviceSuitability(final VkPhysicalDevice vkPhysicalDevice, final Set<FeatureSet> requiredFeatureSets, final Set<FeatureSet> requiredIfExtensionsAvailable) throws BackendCreationException {
-      try (VulkanPhysicalDevice physicalDevice = new VulkanPhysicalDevice(vkPhysicalDevice)) {
-         String deviceName = physicalDevice.deviceName();
-         if (!deviceMeetsFeatureQueryRequirements(vkPhysicalDevice)) {
-            LOGGER.warn("Device [{}] does not support Vulkan 1.1, skipping further capability checks", deviceName);
-            return new BackendCreationException("Device missing capabilities", BackendCreationException.Reason.VULKAN_DEVICE_VERSION_TOO_LOW, List.of("VULKAN_CORE_1_1"));
-         } else {
+      if (!deviceMeetsFeatureQueryRequirements(vkPhysicalDevice)) {
+         LOGGER.warn("Device [{}] does not support Vulkan 1.1, skipping further capability checks", getDeviceName(vkPhysicalDevice));
+         return new BackendCreationException("Device missing capabilities", BackendCreationException.Reason.VULKAN_DEVICE_VERSION_TOO_LOW, List.of("VULKAN_CORE_1_1"));
+      } else {
+         try (VulkanPhysicalDevice physicalDevice = new VulkanPhysicalDevice(vkPhysicalDevice)) {
+            String deviceName = physicalDevice.deviceName();
             VulkanUtils.DeviceUUID deviceUUID = new VulkanUtils.DeviceUUID(physicalDevice.vkPhysicalDeviceDriverProperties().driverID(), physicalDevice.vkPhysicalDeviceProperties().vendorID(), physicalDevice.vkPhysicalDeviceProperties().deviceID());
             if (VulkanUtils.KNOWN_PROBLEMATIC_DEVICES.contains(deviceUUID)) {
                LOGGER.warn("Device [{}] is known to be problematic, skipping", deviceName);
