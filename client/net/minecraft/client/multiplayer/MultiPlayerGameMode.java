@@ -170,7 +170,6 @@ public class MultiPlayerGameMode {
             });
             this.destroyDelay = 5;
          } else if (!this.isDestroying || !this.sameDestroyTarget(pos)) {
-            this.destroyDelay = 0;
             if (this.isDestroying) {
                if (SharedConstants.DEBUG_BLOCK_BREAK) {
                   LOGGER.info("Abort old break {} {}", pos, this.minecraft.level.getBlockState(pos));
