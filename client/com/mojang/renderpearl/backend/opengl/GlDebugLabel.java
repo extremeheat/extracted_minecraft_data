@@ -35,22 +35,17 @@ public abstract class GlDebugLabel {
    public void popDebugGroup() {
    }
 
-   public static GlDebugLabel create(final GLCapabilities caps, final boolean wantsLabels, final Set<String> enabledExtensions) {
-      if (wantsLabels) {
-         if (caps.GL_KHR_debug && GlDevice.USE_GL_KHR_debug) {
-            enabledExtensions.add("GL_KHR_debug");
-            return new Core();
-         }
-
-         if (caps.GL_EXT_debug_label && GlDevice.USE_GL_EXT_debug_label) {
-            enabledExtensions.add("GL_EXT_debug_label");
-            return new Ext();
-         }
-
+   public static GlDebugLabel create(final GLCapabilities caps, final Set<String> enabledExtensions) {
+      if (caps.GL_KHR_debug && GlDevice.USE_GL_KHR_debug) {
+         enabledExtensions.add("GL_KHR_debug");
+         return new Core();
+      } else if (caps.GL_EXT_debug_label && GlDevice.USE_GL_EXT_debug_label) {
+         enabledExtensions.add("GL_EXT_debug_label");
+         return new Ext();
+      } else {
          LOGGER.warn("Debug labels unavailable: neither KHR_debug nor EXT_debug_label are supported");
+         return new Empty();
       }
-
-      return new Empty();
    }
 
    public boolean exists() {

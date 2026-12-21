@@ -55,7 +55,7 @@ public class InWorldGameRulesScreen extends AbstractGameRulesScreen implements H
    private <T> void collectChangedGameRule(final GameRule<T> rule, final List<ServerboundSetGameRulePacket.Entry> entries) {
       if (this.hasGameRuleChanged(rule)) {
          T currentValue = (T)this.gameRules.get(rule);
-         BuiltInRegistries.GAME_RULE.getResourceKey(rule).ifPresent((key) -> entries.add(new ServerboundSetGameRulePacket.Entry(key, rule.serialize(currentValue))));
+         entries.add(new ServerboundSetGameRulePacket.Entry(BuiltInRegistries.GAME_RULE.wrapAsHolder(rule), rule.serialize(currentValue)));
       }
 
    }

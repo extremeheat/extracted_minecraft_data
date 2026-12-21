@@ -42,6 +42,7 @@ public class Camera implements TrackedWaypoint.Camera {
    private static final Vector3fc UP = new Vector3f(0.0F, 1.0F, 0.0F);
    private static final Vector3fc LEFT = new Vector3f(-1.0F, 0.0F, 0.0F);
    public static final float BASE_HUD_FOV = 70.0F;
+   public static final float MAX_FOV = 135.0F;
    private boolean initialized;
    private @Nullable Level level;
    private @Nullable Entity entity;
@@ -241,7 +242,7 @@ public class Camera implements TrackedWaypoint.Camera {
       if (this.isPanoramicMode) {
          return 90.0F;
       } else {
-         float fov = (float)(Integer)this.minecraft.options.fov().get() * Mth.lerp(partialTicks, this.oldFovModifier, this.fovModifier);
+         float fov = Math.min(135.0F, (float)(Integer)this.minecraft.options.fov().get() * Mth.lerp(partialTicks, this.oldFovModifier, this.fovModifier));
          return this.modifyFovBasedOnDeathOrFluid(partialTicks, fov);
       }
    }

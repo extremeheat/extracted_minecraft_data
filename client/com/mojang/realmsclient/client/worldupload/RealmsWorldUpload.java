@@ -24,22 +24,25 @@ import org.slf4j.Logger;
 public class RealmsWorldUpload {
    private static final Logger LOGGER = LogUtils.getLogger();
    public static final int UPLOAD_RETRIES = 20;
+   private static final long LEGACY_SIZE_LIMIT = 5368709120L;
    private final RealmsClient client = RealmsClient.getOrCreate();
    private final Path worldFolder;
    private final RealmsSlot realmsSlot;
    private final User user;
    private final long realmId;
    private final RealmsWorldUploadStatusTracker statusCallback;
+   private final boolean allowContentV2Upload;
    private final UploadCancellation cancellation = new UploadCancellation();
    private volatile @Nullable ContentV2WorldUploader contentV2Uploader;
 
-   public RealmsWorldUpload(final Path worldFolder, final RealmsSlot realmsSlot, final User user, final long realmId, final RealmsWorldUploadStatusTracker statusCallback) {
+   public RealmsWorldUpload(final Path worldFolder, final RealmsSlot realmsSlot, final User user, final long realmId, final RealmsWorldUploadStatusTracker statusCallback, final boolean allowContentV2Upload) {
       super();
       this.worldFolder = worldFolder;
       this.realmsSlot = realmsSlot;
       this.user = user;
       this.realmId = realmId;
       this.statusCallback = statusCallback;
+      this.allowContentV2Upload = allowContentV2Upload;
    }
 
    public CompletableFuture<?> packAndUpload() {
@@ -48,11 +51,12 @@ public class RealmsWorldUpload {
 
          try {
             this.cancellation.throwIfCancelled();
-            boolean useContentV2Upload = this.client.isContentV2UploadEnabled();
+            boolean useContentV2Upload = this.allowContentV2Upload && this.client.isContentV2UploadEnabled();
             Path var10000 = this.worldFolder;
-            UploadCancellation var10001 = this.cancellation;
-            Objects.requireNonNull(var10001);
-            archive = RealmsUploadWorldPacker.pack(var10000, var10001::isCancelled);
+            long var10001 = useContentV2Upload ? 9223372036854775807L : 5368709120L;
+            UploadCancellation var10002 = this.cancellation;
+            Objects.requireNonNull(var10002);
+            archive = RealmsUploadWorldPacker.pack(var10000, var10001, var10002::isCancelled);
             this.cancellation.throwIfCancelled();
             if (useContentV2Upload) {
                this.uploadContentV2(archive);

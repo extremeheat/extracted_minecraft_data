@@ -26,6 +26,10 @@ public final class Identifier implements Comparable<Identifier> {
    private final String namespace;
    private final String path;
 
+   public static StreamCodec<ByteBuf, Identifier> streamCodec(final int maxSize) {
+      return ByteBufCodecs.stringUtf8(maxSize).map(Identifier::parse, Identifier::toString);
+   }
+
    private Identifier(final String namespace, final String path) {
       super();
 

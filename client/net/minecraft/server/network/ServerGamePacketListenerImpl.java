@@ -795,12 +795,7 @@ public class ServerGamePacketListenerImpl extends ServerCommonPacketListenerImpl
          GameRules gameRules = this.player.level().getGameRules();
 
          for(ServerboundSetGameRulePacket.Entry entry : packet.entries()) {
-            GameRule<?> rule = (GameRule)BuiltInRegistries.GAME_RULE.getValue(entry.gameRuleKey());
-            if (rule != null) {
-               this.setGameRuleValue(gameRules, rule, entry.value());
-            } else {
-               LOGGER.warn("Received request to set unknown game rule: {}", entry.gameRuleKey());
-            }
+            this.setGameRuleValue(gameRules, (GameRule)entry.gameRule().value(), entry.value());
          }
 
       }

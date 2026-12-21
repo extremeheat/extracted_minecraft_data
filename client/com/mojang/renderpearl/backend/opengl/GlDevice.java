@@ -130,7 +130,7 @@ class GlDevice implements GpuDeviceBackend {
                this.heuristics = new GlHeuristics(GL33C.glGetString(7937), GL33C.glGetString(7936));
                this.stateManager = new GlStateManager();
                this.debugLog = GlDebug.enableDebugCallback(debugOptions.logLevel(), debugOptions.synchronousLogs(), enabledExtensions);
-               this.debugLabels = GlDebugLabel.create(capabilities, debugOptions.useLabels(), enabledExtensions);
+               this.debugLabels = GlDebugLabel.create(capabilities, enabledExtensions);
                this.bufferStorage = BufferStorage.create(capabilities, enabledExtensions, this.heuristics.couldBeIntelGen7() || this.heuristics.isNvidia());
                this.directStateAccess = DirectStateAccess.create(this.stateManager, capabilities, enabledExtensions, this.heuristics);
                this.vertexArraySource = VertexArray.createSource(capabilities, enabledExtensions);

@@ -84,7 +84,6 @@ public class Main {
       parser.accepts("disableChat");
       parser.accepts("fullscreen");
       parser.accepts("checkGlErrors");
-      OptionSpec<Void> renderDebugLabelsOption = parser.accepts("renderDebugLabels");
       OptionSpec<Void> vulkanValidationOption = parser.accepts("vulkanValidation");
       OptionSpec<PreferredGraphicsApi> graphicsBackendOption = parser.accepts("graphicsBackend").withRequiredArg().withValuesConvertedBy(new EnumConverter<PreferredGraphicsApi>(PreferredGraphicsApi.class) {
       });
@@ -177,7 +176,7 @@ public class Main {
          if (hostName != null) {
             try {
                proxy = new Proxy(Type.SOCKS, new InetSocketAddress(hostName, (Integer)parseArgument(optionSet, proxyPortOption)));
-            } catch (Exception var72) {
+            } catch (Exception var70) {
             }
          }
 
@@ -200,7 +199,6 @@ public class Main {
          boolean disableMultiplayer = optionSet.has("disableMultiplayer");
          boolean disableChat = optionSet.has("disableChat");
          boolean captureTracyImages = !optionSet.has(tracyNoImageOption);
-         boolean renderDebugLabels = optionSet.has(renderDebugLabelsOption);
          String versionType = (String)parseArgument(optionSet, versionTypeString);
          boolean vulkanValidation = optionSet.has(vulkanValidationOption);
          PreferredGraphicsApi forcedGraphicsApi = (PreferredGraphicsApi)parseArgument(optionSet, graphicsBackendOption);
@@ -213,7 +211,7 @@ public class Main {
          String quickPlayLogPath = (String)parseArgument(optionSet, quickPlayPathOption);
          GameConfig.QuickPlayVariant quickPlayVariant = getQuickPlayVariant(optionSet, quickPlaySingleplayerOption, quickPlayMultiplayerOption, quickPlayRealmsOption);
          User user = new User((String)usernameOption.value(optionSet), uuid, (String)accessTokenOption.value(optionSet), emptyStringToEmptyOptional(xuid), emptyStringToEmptyOptional(clientId));
-         gameConfig = new GameConfig(new GameConfig.UserData(user, proxy), new DisplayData(width, height, fullscreenWidth, fullscreenHeight, isFullscreen), new GameConfig.FolderData(gameDir, resourcePackDir, assetsDir, assetIndex), new GameConfig.GameData(isDemo, launchedVersion, versionType, disableMultiplayer, disableChat, captureTracyImages, vulkanValidation, renderDebugLabels, forcedGraphicsApi, optionSet.has(offlineDeveloperMode)), new GameConfig.QuickPlayData(quickPlayLogPath, quickPlayVariant));
+         gameConfig = new GameConfig(new GameConfig.UserData(user, proxy), new DisplayData(width, height, fullscreenWidth, fullscreenHeight, isFullscreen), new GameConfig.FolderData(gameDir, resourcePackDir, assetsDir, assetIndex), new GameConfig.GameData(isDemo, launchedVersion, versionType, disableMultiplayer, disableChat, captureTracyImages, vulkanValidation, forcedGraphicsApi, optionSet.has(offlineDeveloperMode)), new GameConfig.QuickPlayData(quickPlayLogPath, quickPlayVariant));
          Util.startTimerHackThread();
          dataFixerOptimization.join();
       } catch (Throwable t) {

@@ -11,6 +11,7 @@ public class ClientDebugInfo {
    private static final int MAX_ALLOWED_PROPERTIES = 262144;
    private @Nullable String brand;
    private @Nullable Map<PropertyKey, String> modProperties;
+   private long quota = 8388608L;
 
    public ClientDebugInfo() {
       super();
@@ -34,10 +35,18 @@ public class ClientDebugInfo {
                if (this.modProperties.size() >= 262144) {
                   throw new IllegalStateException("Max number of mod properties reached");
                } else {
-                  String previous = (String)this.modProperties.put(new PropertyKey(modId, propertyId), propertyValue);
-                  if (previous != null) {
-                     String var10002 = String.valueOf(modId);
-                     throw new IllegalStateException("Duplicate mod property: " + var10002 + "/" + String.valueOf(propertyId) + ", old: " + previous + ", new: " + propertyValue);
+                  PropertyKey key = new PropertyKey(modId, propertyId);
+                  long estimatedEntryCost = estimatedCost(key) + estimatedCost(propertyValue);
+                  long newQuota = this.quota - estimatedEntryCost;
+                  if (newQuota < 0L) {
+                     throw new IllegalStateException("Max property storage quota reached");
+                  } else {
+                     this.quota = newQuota;
+                     String previous = (String)this.modProperties.put(key, propertyValue);
+                     if (previous != null) {
+                        String var10002 = String.valueOf(modId);
+                        throw new IllegalStateException("Duplicate mod property: " + var10002 + "/" + String.valueOf(propertyId) + ", old: " + previous + ", new: " + propertyValue);
+                     }
                   }
                }
             }));
@@ -52,6 +61,18 @@ public class ClientDebugInfo {
          long modCount = this.modProperties != null ? this.modProperties.keySet().stream().map(PropertyKey::mod).distinct().count() : 0L;
          return brand + "(" + modCount + " mods)";
       }
+   }
+
+   private static long estimatedCost(final PropertyKey id) {
+      return estimatedCost(id.mod()) + estimatedCost(id.property());
+   }
+
+   private static long estimatedCost(final Identifier id) {
+      return estimatedCost(id.getNamespace()) + estimatedCost(id.getPath());
+   }
+
+   private static long estimatedCost(final String string) {
+      return (long)string.length();
    }
 
    private static record PropertyKey(Identifier mod, Identifier property) {

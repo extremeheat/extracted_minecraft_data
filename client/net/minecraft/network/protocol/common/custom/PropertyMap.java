@@ -9,13 +9,11 @@ import net.minecraft.resources.Identifier;
 
 public record PropertyMap(Map<Identifier, String> properties) {
    public static final int MAX_PROPERTY_COUNT = 32;
-   public static final StreamCodec<ByteBuf, PropertyMap> STREAM_CODEC;
+   public static final int MAX_PROPERTY_ID_SIZE = 64;
+   public static final int MAX_PROPERTY_VALUE_SIZE = 128;
+   public static final StreamCodec<ByteBuf, PropertyMap> STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.map(HashMap::new, Identifier.streamCodec(64), ByteBufCodecs.stringUtf8(128), 32), PropertyMap::properties, PropertyMap::new);
 
    public PropertyMap {
       super();
-   }
-
-   static {
-      STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.map(HashMap::new, Identifier.STREAM_CODEC, ByteBufCodecs.stringUtf8(128), 32), PropertyMap::properties, PropertyMap::new);
    }
 }

@@ -9,6 +9,7 @@ import net.minecraft.resources.Identifier;
 
 public record ModListPayload(Map<Identifier, PropertyMap> entries) implements CustomPacketPayload {
    public static final int MAX_MOD_ENTRY_COUNT = 8192;
+   public static final int MAX_MOD_ID_SIZE = 256;
    public static final StreamCodec<ByteBuf, ModListPayload> STREAM_CODEC;
    public static final CustomPacketPayload.Type<ModListPayload> TYPE;
 
@@ -25,7 +26,7 @@ public record ModListPayload(Map<Identifier, PropertyMap> entries) implements Cu
    }
 
    static {
-      STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.map(HashMap::new, Identifier.STREAM_CODEC, PropertyMap.STREAM_CODEC, 8192), ModListPayload::entries, ModListPayload::new);
+      STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.map(HashMap::new, Identifier.streamCodec(256), PropertyMap.STREAM_CODEC, 8192), ModListPayload::entries, ModListPayload::new);
       TYPE = CustomPacketPayload.<ModListPayload>createType("mod_list");
    }
 }

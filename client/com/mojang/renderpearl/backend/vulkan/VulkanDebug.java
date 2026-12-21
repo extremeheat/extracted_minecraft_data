@@ -1,9 +1,12 @@
 package com.mojang.renderpearl.backend.vulkan;
 
+import com.google.common.collect.EvictingQueue;
 import com.mojang.logging.LogUtils;
 import java.lang.StackWalker.Option;
 import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
+import java.util.List;
+import java.util.Queue;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -21,10 +24,10 @@ import org.lwjgl.vulkan.VkInstanceCreateInfo;
 import org.slf4j.Logger;
 
 public interface VulkanDebug {
-   static VulkanDebug create(final int verbosity, final boolean wantsDebugLabels, final Set<String> availableExtensions, final Set<String> enabledExtensions) {
-      if ((verbosity > 0 || wantsDebugLabels) && availableExtensions.contains("VK_EXT_debug_utils")) {
+   static VulkanDebug create(final int verbosity, final Set<String> availableExtensions, final Set<String> enabledExtensions) {
+      if (availableExtensions.contains("VK_EXT_debug_utils")) {
          enabledExtensions.add("VK_EXT_debug_utils");
-         return new Enabled(verbosity, wantsDebugLabels);
+         return new Enabled(verbosity);
       } else {
          return new Disabled();
       }
@@ -46,18 +49,20 @@ public interface VulkanDebug {
 
    boolean enabled();
 
+   List<String> getLastDebugMessages();
+
    public static class Enabled implements VulkanDebug {
       private static final StackWalker STACK_WALKER;
       private static final Logger LOGGER;
       public static final int MESSAGE_TYPE_BITMASK = 7;
       private static final int[] DEBUG_LEVELS;
-      private final boolean wantsDebugLabels;
+      private static final int CIRCULAR_LOG_SIZE = 10;
+      private final Queue<String> messageBuffer = EvictingQueue.create(10);
       private long messenger;
       private final int severityBitmask;
 
-      public Enabled(final int verbosity, final boolean wantsDebugLabels) {
+      public Enabled(final int verbosity) {
          super();
-         this.wantsDebugLabels = wantsDebugLabels;
          int severityBitmask = 0;
          if (verbosity > 0) {
             for(int i = 0; i < Math.min(verbosity, DEBUG_LEVELS.length); ++i) {
@@ -115,41 +120,41 @@ public interface VulkanDebug {
       }
 
       public void setObjectName(final VkDevice device, final int objectType, final long objectHandle, final String label) {
-         if (this.wantsDebugLabels) {
-            MemoryStack stack = MemoryStack.stackPush();
+         MemoryStack stack = MemoryStack.stackPush();
 
-            try {
-               ByteBuffer name = stack.UTF8(label);
-               VkDebugUtilsObjectNameInfoEXT nameInfo = VkDebugUtilsObjectNameInfoEXT.calloc(stack).sType$Default().pObjectName(name).objectType(objectType).objectHandle(objectHandle);
-               EXTDebugUtils.vkSetDebugUtilsObjectNameEXT(device, nameInfo);
-            } catch (Throwable var10) {
-               if (stack != null) {
-                  try {
-                     stack.close();
-                  } catch (Throwable var9) {
-                     var10.addSuppressed(var9);
-                  }
-               }
-
-               throw var10;
-            }
-
+         try {
+            ByteBuffer name = stack.UTF8(label);
+            VkDebugUtilsObjectNameInfoEXT nameInfo = VkDebugUtilsObjectNameInfoEXT.calloc(stack).sType$Default().pObjectName(name).objectType(objectType).objectHandle(objectHandle);
+            EXTDebugUtils.vkSetDebugUtilsObjectNameEXT(device, nameInfo);
+         } catch (Throwable var10) {
             if (stack != null) {
-               stack.close();
+               try {
+                  stack.close();
+               } catch (Throwable var9) {
+                  var10.addSuppressed(var9);
+               }
             }
 
+            throw var10;
          }
+
+         if (stack != null) {
+            stack.close();
+         }
+
       }
 
       public void setObjectName(final VkDevice device, final int objectType, final long objectHandle, final Supplier<String> label) {
-         if (this.wantsDebugLabels) {
-            this.setObjectName(device, objectType, objectHandle, (String)label.get());
-         }
+         this.setObjectName(device, objectType, objectHandle, (String)label.get());
       }
 
       private int onDebugMessage(final int messageSeverity, final int messageTypes, final long pCallbackData, final long pUserData) {
          VkDebugUtilsMessengerCallbackDataEXT callbackData = VkDebugUtilsMessengerCallbackDataEXT.create(pCallbackData);
          String message = callbackData.pMessageString();
+         synchronized(this.messageBuffer) {
+            this.messageBuffer.add(message != null ? message : "null");
+         }
+
          if ((messageSeverity & 16) != 0) {
             LOGGER.info("{}", message);
          } else if ((messageSeverity & 256) != 0) {
@@ -173,36 +178,32 @@ public interface VulkanDebug {
       }
 
       public void beginDebugGroup(final VkCommandBuffer buffer, final Supplier<String> label) {
-         if (this.wantsDebugLabels) {
-            MemoryStack stack = MemoryStack.stackPush();
+         MemoryStack stack = MemoryStack.stackPush();
 
-            try {
-               ByteBuffer name = stack.UTF8((CharSequence)label.get());
-               VkDebugUtilsLabelEXT nameInfo = VkDebugUtilsLabelEXT.calloc(stack).sType$Default().pLabelName(name);
-               EXTDebugUtils.vkCmdBeginDebugUtilsLabelEXT(buffer, nameInfo);
-            } catch (Throwable var7) {
-               if (stack != null) {
-                  try {
-                     stack.close();
-                  } catch (Throwable var6) {
-                     var7.addSuppressed(var6);
-                  }
-               }
-
-               throw var7;
-            }
-
+         try {
+            ByteBuffer name = stack.UTF8((CharSequence)label.get());
+            VkDebugUtilsLabelEXT nameInfo = VkDebugUtilsLabelEXT.calloc(stack).sType$Default().pLabelName(name);
+            EXTDebugUtils.vkCmdBeginDebugUtilsLabelEXT(buffer, nameInfo);
+         } catch (Throwable var7) {
             if (stack != null) {
-               stack.close();
+               try {
+                  stack.close();
+               } catch (Throwable var6) {
+                  var7.addSuppressed(var6);
+               }
             }
 
+            throw var7;
          }
+
+         if (stack != null) {
+            stack.close();
+         }
+
       }
 
       public void endDebugGroup(final VkCommandBuffer buffer) {
-         if (this.wantsDebugLabels) {
-            EXTDebugUtils.vkCmdEndDebugUtilsLabelEXT(buffer);
-         }
+         EXTDebugUtils.vkCmdEndDebugUtilsLabelEXT(buffer);
       }
 
       public void destroy(final VkInstance instance) {
@@ -214,6 +215,12 @@ public interface VulkanDebug {
 
       public boolean enabled() {
          return true;
+      }
+
+      public List<String> getLastDebugMessages() {
+         synchronized(this.messageBuffer) {
+            return this.messageBuffer.stream().toList();
+         }
       }
 
       static {
@@ -251,6 +258,10 @@ public interface VulkanDebug {
 
       public boolean enabled() {
          return false;
+      }
+
+      public List<String> getLastDebugMessages() {
+         return List.of();
       }
    }
 }

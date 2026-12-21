@@ -204,7 +204,8 @@ public class VulkanGpuSurface implements GpuSurfaceBackend {
             swapchainCreateInfo.surface(this.surface);
             int currentPresentMode = VulkanConst.toVk(config.presentMode());
             int requestedImageCount = 3;
-            swapchainCreateInfo.minImageCount(Math.max(3, surfaceCapabilities.minImageCount()));
+            int maxImageCount = surfaceCapabilities.maxImageCount() == 0 ? 2147483647 : surfaceCapabilities.maxImageCount();
+            swapchainCreateInfo.minImageCount(Math.clamp(3L, surfaceCapabilities.minImageCount(), maxImageCount));
             swapchainCreateInfo.imageFormat(this.swapchainImageFormat);
             swapchainCreateInfo.imageColorSpace(0);
             swapchainCreateInfo.imageExtent(VkExtent2D.calloc(stack).set(config.width(), config.height()));
@@ -242,16 +243,16 @@ public class VulkanGpuSurface implements GpuSurfaceBackend {
             this.swapchainOutOfDate = false;
             this.swapchainWidth = config.width();
             this.swapchainHeight = config.height();
-         } catch (Throwable var17) {
+         } catch (Throwable var18) {
             if (stack != null) {
                try {
                   stack.close();
-               } catch (Throwable var16) {
-                  var17.addSuppressed(var16);
+               } catch (Throwable var17) {
+                  var18.addSuppressed(var17);
                }
             }
 
-            throw var17;
+            throw var18;
          }
 
          if (stack != null) {
