@@ -117,7 +117,7 @@ public class VulkanBackend implements GpuBackend {
       try {
          Object var5;
          try (
-            VulkanInstance instance = new VulkanInstance("RenderPearl", 0, 0, false, false);
+            VulkanInstance instance = new VulkanInstance("RenderPearl", 0, 0, false);
             VulkanPhysicalDevice physicalDevice = findPhysicalDevice(instance, requiredFeatureSets, requiredIfExtensionsAvailableFeatureSets);
          ) {
             var5 = null;
@@ -148,8 +148,7 @@ public class VulkanBackend implements GpuBackend {
 
          FeatureSet enabledFeatures;
          try {
-            boolean renderdocAttached = "1".equals(System.getenv("ENABLE_VULKAN_RENDERDOC_CAPTURE"));
-            instance = new VulkanInstance(applicationName, applicationVersion, debugOptions.logLevel(), debugOptions.useLabels() || renderdocAttached, debugOptions.useValidationLayers());
+            instance = new VulkanInstance(applicationName, applicationVersion, debugOptions.logLevel(), debugOptions.useValidationLayers());
             physicalDevice = findPhysicalDevice(instance, requiredFeatureSets, requiredIfExtensionsAvailableFeatureSets);
             Set<String> deviceExtensions = VulkanUtils.enumerateExtensions(physicalDevice.vkPhysicalDevice());
             Set<FeatureSet> enabledFeatureSets = new ObjectOpenHashSet(requiredFeatureSets);
@@ -423,6 +422,17 @@ public class VulkanBackend implements GpuBackend {
                LOGGER.warn("Device [{}] is known to be problematic, skipping", deviceName);
                return new BackendCreationException("Device known problematic", BackendCreationException.Reason.VULKAN_KNOWN_PROBLEMATIC, List.of());
             } else {
+               if (deviceUUID.driverID() == 23) {
+                  switch (deviceUUID.vendorID()) {
+                     case 4098:
+                     case 4130:
+                     case 4318:
+                     case 4818:
+                        LOGGER.warn("Dozen device [{}] is known to be problematic, skipping", deviceName);
+                        return new BackendCreationException("Device known problematic", BackendCreationException.Reason.VULKAN_KNOWN_PROBLEMATIC, List.of());
+                  }
+               }
+
                Set<FeatureSet> deviceRequiredFeatureSets = new ObjectOpenHashSet(requiredFeatureSets);
                Set<String> deviceExtensions = VulkanUtils.enumerateExtensions(vkPhysicalDevice);
 

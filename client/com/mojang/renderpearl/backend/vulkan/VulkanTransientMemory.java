@@ -71,7 +71,7 @@ public class VulkanTransientMemory implements TransientMemory, Destroyable {
 
          for(int i = 0; i < heapCount; ++i) {
             VkMemoryHeap heapProperties = memoryProperties.memoryHeaps(i);
-            if (VulkanUtils.hasAnyBit(heapProperties.flags(), 1) && heapProperties.size() >= largestDeviceLocalHeapSize) {
+            if (VulkanUtils.hasAnyBit(heapProperties.flags(), 1) && heapProperties.size() > largestDeviceLocalHeapSize) {
                largestDeviceLocalHeapIndex = i;
                largestDeviceLocalHeapSize = heapProperties.size();
             }
@@ -91,12 +91,17 @@ public class VulkanTransientMemory implements TransientMemory, Destroyable {
 
          this.useDeviceMemoryForMappedGpuStaging = largestHeapIsHostVisibleAndCoherent;
          int selectedCpuHeap = -1;
+         int backupCpuHeap = -1;
          if (this.useDeviceMemoryForMappedGpuStaging) {
             selectedCpuHeap = largestDeviceLocalHeapIndex;
          } else {
             for(int i = 0; i < typeCount; ++i) {
                VkMemoryType typeProperties = memoryProperties.memoryTypes(i);
                if (VulkanUtils.hasAllBits(typeProperties.propertyFlags(), 6)) {
+                  if (backupCpuHeap == -1) {
+                     backupCpuHeap = typeProperties.heapIndex();
+                  }
+
                   VkMemoryHeap heapProperties = memoryProperties.memoryHeaps(typeProperties.heapIndex());
                   if (!VulkanUtils.hasAnyBit(heapProperties.flags(), 1)) {
                      selectedCpuHeap = typeProperties.heapIndex();
@@ -107,21 +112,25 @@ public class VulkanTransientMemory implements TransientMemory, Destroyable {
          }
 
          if (selectedCpuHeap == -1) {
-            throw new IllegalStateException("Could not select heap for CPU allocations");
+            if (backupCpuHeap == -1) {
+               throw new IllegalStateException("Could not select heap for CPU allocations");
+            }
+
+            selectedCpuHeap = backupCpuHeap;
          }
 
          this.expectedCpuMemoryHeap = selectedCpuHeap;
          this.expectedGpuMemoryHeap = largestDeviceLocalHeapIndex;
-      } catch (Throwable var17) {
+      } catch (Throwable var18) {
          if (stack != null) {
             try {
                stack.close();
-            } catch (Throwable var16) {
-               var17.addSuppressed(var16);
+            } catch (Throwable var17) {
+               var18.addSuppressed(var17);
             }
          }
 
-         throw var17;
+         throw var18;
       }
 
       if (stack != null) {

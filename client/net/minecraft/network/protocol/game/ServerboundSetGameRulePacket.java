@@ -1,17 +1,17 @@
 package net.minecraft.network.protocol.game;
 
-import io.netty.buffer.ByteBuf;
 import java.util.List;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketType;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.gamerules.GameRule;
 
 public record ServerboundSetGameRulePacket(List<Entry> entries) implements Packet<ServerGamePacketListener> {
-   public static final StreamCodec<ByteBuf, ServerboundSetGameRulePacket> STREAM_CODEC;
+   public static final StreamCodec<RegistryFriendlyByteBuf, ServerboundSetGameRulePacket> STREAM_CODEC;
 
    public ServerboundSetGameRulePacket {
       super();
@@ -26,18 +26,18 @@ public record ServerboundSetGameRulePacket(List<Entry> entries) implements Packe
    }
 
    static {
-      STREAM_CODEC = StreamCodec.composite(ServerboundSetGameRulePacket.Entry.STREAM_CODEC.apply(ByteBufCodecs.list()), ServerboundSetGameRulePacket::entries, ServerboundSetGameRulePacket::new);
+      STREAM_CODEC = StreamCodec.composite(ServerboundSetGameRulePacket.Entry.STREAM_CODEC.apply(ByteBufCodecs.list(256)), ServerboundSetGameRulePacket::entries, ServerboundSetGameRulePacket::new);
    }
 
-   public static record Entry(ResourceKey<GameRule<?>> gameRuleKey, String value) {
-      public static final StreamCodec<ByteBuf, Entry> STREAM_CODEC;
+   public static record Entry(Holder<GameRule<?>> gameRule, String value) {
+      public static final StreamCodec<RegistryFriendlyByteBuf, Entry> STREAM_CODEC;
 
       public Entry {
          super();
       }
 
       static {
-         STREAM_CODEC = StreamCodec.composite(ResourceKey.streamCodec(Registries.GAME_RULE), Entry::gameRuleKey, ByteBufCodecs.STRING_UTF8, Entry::value, Entry::new);
+         STREAM_CODEC = StreamCodec.composite(ByteBufCodecs.holderRegistry(Registries.GAME_RULE), Entry::gameRule, ByteBufCodecs.stringUtf8(64), Entry::value, Entry::new);
       }
    }
 }

@@ -14,19 +14,20 @@ import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream;
 
 public class RealmsUploadWorldPacker {
-   private static final long SIZE_LIMIT = 5368709120L;
    private static final String WORLD_FOLDER_NAME = "world";
    private final BooleanSupplier isCanceled;
    private final Path directoryToPack;
+   private final long sizeLimit;
 
-   public static File pack(final Path directoryToPack, final BooleanSupplier isCanceled) throws IOException {
-      return (new RealmsUploadWorldPacker(directoryToPack, isCanceled)).tarGzipArchive(File.createTempFile("realms-upload-file", ".tar.gz"));
+   public static File pack(final Path directoryToPack, final long sizeLimit, final BooleanSupplier isCanceled) throws IOException {
+      return (new RealmsUploadWorldPacker(directoryToPack, sizeLimit, isCanceled)).tarGzipArchive(File.createTempFile("realms-upload-file", ".tar.gz"));
    }
 
-   private RealmsUploadWorldPacker(final Path directoryToPack, final BooleanSupplier isCanceled) {
+   private RealmsUploadWorldPacker(final Path directoryToPack, final long sizeLimit, final BooleanSupplier isCanceled) {
       super();
       this.isCanceled = isCanceled;
       this.directoryToPack = directoryToPack;
+      this.sizeLimit = sizeLimit;
    }
 
    private File tarGzipArchive(final File file) throws IOException {
@@ -133,8 +134,8 @@ public class RealmsUploadWorldPacker {
    }
 
    private void verifyBelowSizeLimit(final long sizeInByte) {
-      if (sizeInByte > 5368709120L) {
-         throw new RealmsUploadTooLargeException(5368709120L);
+      if (sizeInByte > this.sizeLimit) {
+         throw new RealmsUploadTooLargeException(this.sizeLimit);
       }
    }
 }

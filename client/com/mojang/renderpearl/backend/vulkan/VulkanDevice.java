@@ -204,7 +204,7 @@ public class VulkanDevice implements GpuDeviceBackend {
    }
 
    public List<String> getLastDebugMessages() {
-      return List.of();
+      return this.instance.debug().getLastDebugMessages();
    }
 
    public boolean isDebuggingEnabled() {

@@ -30,7 +30,7 @@ public class VulkanInstance implements UncheckedAutoCloseable {
    private final VkInstance vkInstance;
    private final VulkanDebug debug;
 
-   protected VulkanInstance(final String applicationName, final int applicationVersion, final int debugVerbosity, boolean wantsDebugLabels, final boolean validation) throws BackendCreationException {
+   protected VulkanInstance(final String applicationName, final int applicationVersion, final int debugVerbosity, final boolean validation) throws BackendCreationException {
       super();
       MemoryStack stack = MemoryStack.stackPush();
 
@@ -43,7 +43,6 @@ public class VulkanInstance implements UncheckedAutoCloseable {
                requiredLayers = stack.callocPointer(1);
                requiredLayers.put(0, stack.ASCII("VK_LAYER_KHRONOS_validation"));
                LOGGER.warn("Enabling Vulkan validation layers");
-               wantsDebugLabels = true;
             } else {
                LOGGER.warn("Vulkan validation layers requested but not found");
             }
@@ -62,7 +61,7 @@ public class VulkanInstance implements UncheckedAutoCloseable {
             }
          }
 
-         this.debug = VulkanDebug.create(debugVerbosity, wantsDebugLabels, availableExtensions, this.enabledExtensions);
+         this.debug = VulkanDebug.create(debugVerbosity, availableExtensions, this.enabledExtensions);
          boolean usePortability = PlatformUtil.IS_MACOS && availableExtensions.contains("VK_KHR_portability_enumeration");
          if (usePortability) {
             this.enabledExtensions.add("VK_KHR_portability_enumeration");
@@ -85,16 +84,16 @@ public class VulkanInstance implements UncheckedAutoCloseable {
          VulkanUtils.throwIfFailure(VK12.vkCreateInstance(instanceInfo, (VkAllocationCallbacks)null, pInstance), "Error creating instance", BackendCreationException.Reason.VULKAN_INSTANCE_CREATION_FAILED);
          this.vkInstance = new VkInstance(pInstance.get(0), instanceInfo);
          this.debug.setup(this.vkInstance);
-      } catch (Throwable var17) {
+      } catch (Throwable var16) {
          if (stack != null) {
             try {
                stack.close();
-            } catch (Throwable var16) {
-               var17.addSuppressed(var16);
+            } catch (Throwable var15) {
+               var16.addSuppressed(var15);
             }
          }
 
-         throw var17;
+         throw var16;
       }
 
       if (stack != null) {

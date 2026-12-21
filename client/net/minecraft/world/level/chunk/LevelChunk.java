@@ -105,10 +105,8 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource {
       this.level = level;
       this.gameEventListenerRegistrySections = new Int2ObjectOpenHashMap();
 
-      for(Heightmap.Types type : Heightmap.Types.values()) {
-         if (ChunkStatus.FULL.heightmapsAfter().contains(type)) {
-            this.heightmaps.put(type, new Heightmap(this, type));
-         }
+      for(Heightmap.Types type : ChunkStatus.FULL.heightmapsAfter()) {
+         this.heightmaps.put(type, new Heightmap(this, type));
       }
 
       this.postLoad = postLoad;
@@ -135,10 +133,8 @@ public class LevelChunk extends ChunkAccess implements DebugValueSource {
       this.setAllStarts(protoChunk.getAllStarts());
       this.setAllReferences(protoChunk.getAllReferences());
 
-      for(Map.Entry<Heightmap.Types, Heightmap> entry : protoChunk.getHeightmaps()) {
-         if (ChunkStatus.FULL.heightmapsAfter().contains(entry.getKey())) {
-            this.setHeightmap((Heightmap.Types)entry.getKey(), ((Heightmap)entry.getValue()).getRawData());
-         }
+      for(Heightmap.Types type : ChunkStatus.FULL.heightmapsAfter()) {
+         this.setHeightmap(type, protoChunk.getHeightmap(type).getRawData());
       }
 
       this.skyLightSources = protoChunk.skyLightSources;

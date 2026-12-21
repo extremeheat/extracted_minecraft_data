@@ -491,7 +491,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          try {
             backendToTry.loadLibrary();
             libraryLoaded = true;
-            device = backendToTry.createDevice("Minecraft Java Edition", SharedConstants.getCurrentVersion().dataVersion().version(), new GpuDebugOptions(this.options.glDebugVerbosity, SharedConstants.DEBUG_SYNCHRONOUS_GL_LOGS, gameConfig.game.renderDebugLabels, gameConfig.game.vulkanValidation, SharedConstants.IS_RENDERDOC_ATTACHED, DevUtil.IS_RUNNING_IN_IDE));
+            device = backendToTry.createDevice("Minecraft Java Edition", SharedConstants.getCurrentVersion().dataVersion().version(), new GpuDebugOptions(this.options.glDebugVerbosity, SharedConstants.DEBUG_SYNCHRONOUS_GL_LOGS, gameConfig.game.vulkanValidation, SharedConstants.IS_RENDERDOC_ATTACHED, DevUtil.IS_RUNNING_IN_IDE));
             backend = backendToTry;
             break;
          } catch (BackendCreationException var31) {
@@ -641,7 +641,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
             try {
                List<String> messages = device.getLastDebugMessages();
                if (!messages.isEmpty()) {
-                  message.append("\n\nReported GL debug messages:\n").append(String.join("\n", messages));
+                  message.append("\n\nReported GFX debug messages:\n").append(String.join("\n", messages));
                }
             } catch (Throwable var29) {
             }
@@ -2529,7 +2529,7 @@ public class Minecraft extends ReentrantBlockableEventLoop<Runnable> implements 
          systemReport.setDetail("Backend failure missing capabilities", String.join(", ", exception.getMissingCapabilities()));
       }
 
-      systemReport.setDetail("GL debug messages", (CrashReportDetail)(() -> {
+      systemReport.setDetail("GFX debug messages", (CrashReportDetail)(() -> {
          if (device == null) {
             return "<no renderer available>";
          } else {

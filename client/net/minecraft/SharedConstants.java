@@ -17,16 +17,16 @@ public class SharedConstants {
    public static final boolean SNAPSHOT = false;
    /** @deprecated */
    @Deprecated
-   public static final int WORLD_VERSION = 5136;
+   public static final int WORLD_VERSION = 5141;
    /** @deprecated */
    @Deprecated
    public static final String SERIES = "main";
    /** @deprecated */
    @Deprecated
-   public static final int RELEASE_NETWORK_PROTOCOL_VERSION = 778;
+   public static final int RELEASE_NETWORK_PROTOCOL_VERSION = 779;
    /** @deprecated */
    @Deprecated
-   public static final int SNAPSHOT_NETWORK_PROTOCOL_VERSION = 353;
+   public static final int SNAPSHOT_NETWORK_PROTOCOL_VERSION = 357;
    public static final int SNBT_NAG_VERSION = 5116;
    private static final int SNAPSHOT_PROTOCOL_BIT = 30;
    public static final boolean CRASH_EAGERLY = false;
@@ -218,7 +218,7 @@ public class SharedConstants {
    }
 
    public static int getProtocolVersion() {
-      return 778;
+      return 779;
    }
 
    public static boolean debugVoidTerrain(final ChunkPos pos) {

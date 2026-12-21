@@ -24,7 +24,7 @@ public record UploadPlan(Path archive, long fileSize, long blockSize, long maxPa
          if (!session.acceptedArchiveFormats().contains("." + archiveFormat)) {
             throw new ContentV2UploadException(ContentV2UploadException.Error.UNSUPPORTED_ARCHIVE_FORMAT);
          } else if (fileSize > session.maxUploadSizeBytes()) {
-            throw new ContentV2UploadException(ContentV2UploadException.Error.FILE_TOO_LARGE);
+            throw new RealmsUploadTooLargeException(session.maxUploadSizeBytes());
          } else if (fileSize <= session.maxSinglePutSizeBytes()) {
             return new UploadPlan(archive, fileSize, 0L, session.maxParallelPuts());
          } else if (!session.supportsBlockUpload()) {
